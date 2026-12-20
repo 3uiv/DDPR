@@ -1,0 +1,7 @@
+name = "ddpr-vyla-backend"
+main = "worker.js"  # <-- Update this line
+compatibility_date = "2024-01-01"
+
+[vars]
+PORT = 7860
+TMDB_API_KEY = "1a43b079b0085bb53789a9369249f22b"
