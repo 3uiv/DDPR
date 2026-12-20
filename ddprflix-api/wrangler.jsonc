@@ -1,0 +1,11 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "ddprflix-api",
+  "main": "src/index.js",
+  "compatibility_date": "2026-12-10",
+  "observability": { "enabled": true },
+  "upload_source_maps": true,
+  "vars": {
+    "VYLA_WORKER_URL": "https://vyla-backend-production.up.railway.app"
+  }
+}

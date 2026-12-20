@@ -1,0 +1,8 @@
+name = "ddpr-vyla-worker"
+main = "index.js"
+compatibility_date = "2024-01-01"
+node_compat = true
+
+[vars]
+TMDB_API_KEY = 1a43b079b0085bb53789a9369249f22b
+VYLA_BACKEND_URL = "https://ddprflix.bootddpr.workers.dev 

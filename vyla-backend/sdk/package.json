@@ -1,0 +1,64 @@
+{
+  "name": "@vyla-entertainment/sdk",
+  "version": "1.41.0",
+  "scripts": {
+    "test": "node test/index.js",
+    "test:all": "node test/index.js all"
+  },
+  "author": "vyla-entertainment",
+  "contributors": [
+    {
+      "name": "GavinGoGaming",
+      "email": "gavin@klash.dev"
+    },
+    {
+      "name": "alwaysmesmerizingyou",
+      "email": "alwaysmesmerizingyou@gmail.com"
+    }
+  ],
+  "license": "CC-BY-NC-4.0",
+  "type": "module",
+  "description": "Vyla's multi-provider stream scraper SDK",
+  "main": "src/sdk.js",
+  "types": "src/sdk.d.ts",
+  "exports": {
+    ".": {
+      "types": "./src/sdk.d.ts",
+      "import": "./src/sdk.js"
+    }
+  },
+  "files": [
+    "src/",
+    "README.md",
+    "LICENSE"
+  ],
+  "engines": {
+    "node": ">=18.0.0"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://gitlab.com/vyla-entertainment/sdk.git"
+  },
+  "homepage": "https://gitlab.com/vyla-entertainment/sdk#readme",
+  "bugs": {
+    "url": "https://gitlab.com/vyla-entertainment/sdk/issues"
+  },
+  "directories": {
+    "test": "test"
+  },
+  "keywords": [
+    "vyla",
+    "sdk",
+    "streaming",
+    "scraper",
+    "tmdb",
+    "hls",
+    "subtitles"
+  ],
+  "devDependencies": {
+    "dotenv": "17.4.2"
+  },
+  "publishConfig": {
+    "access": "public"
+  }
+}
