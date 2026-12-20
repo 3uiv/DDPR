@@ -6003,6 +6003,26 @@ function buildFlix(body,node){
       if(!src)throw new Error("No playback source returned");
       if(!/^https?:\/\//i.test(src))throw new Error("Playback URL must use HTTP or HTTPS");
       if(!p.isConnected)return;
+      // Some Vyla providers return an HTML player page (for example .htm-h265),
+      // not a raw media manifest. A <video> element cannot play an HTML page;
+      // load those provider pages in an iframe instead.
+      const isProviderPage=/\.html?(?:$|[-?#])/i.test(src);
+      if(isProviderPage){
+        const frame=document.createElement("iframe");
+        frame.className="fx-v";
+        frame.src=src;
+        frame.title=it.title+" video player";
+        frame.allow="autoplay; encrypted-media; fullscreen; picture-in-picture";
+        frame.allowFullscreen=true;
+        frame.referrerPolicy="no-referrer";
+        frame.style.border="0";
+        frame.style.display="block";
+        v.style.display="none";
+        v.insertAdjacentElement("afterend",frame);
+        q(".fx-cb").style.display="none";
+        pm.remove();
+        return;
+      }
       const isHls=(media.type==="hls")||(/\.m3u8(?:$|[?#])/i.test(src));
       if(isHls){
         if(v.canPlayType("application/vnd.apple.mpegurl")){
