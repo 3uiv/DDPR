@@ -1,6 +1,7 @@
 import express from 'express';
 import cors from 'cors';
 import VylaSDK from './sdk/src/sdk.js';
+import { lookup } from 'node:dns/promises';
 
 const app = express();
 app.use(cors());
@@ -59,12 +60,30 @@ app.get('/resolve/:type/:id', async (req, res) => {
             return res.status(404).json({ error: 'No streams found' });
         }
 
-        // Return the best quality stream
+        // Reject dead provider/CDN hostnames before sending a URL to the browser.
+        // If the source exposes alternate qualities/URLs, choose the first resolvable one.
+        const candidates = Array.isArray(streams.allUrls) && streams.allUrls.length
+            ? streams.allUrls
+            : [streams];
+        let selected = null;
+        for (const candidate of candidates) {
+            if (!candidate?.url) continue;
+            try {
+                const parsed = new URL(candidate.url);
+                if (!['http:', 'https:'].includes(parsed.protocol) || candidate.type === 'dash') continue;
+                await lookup(parsed.hostname);
+                selected = candidate;
+                break;
+            } catch { /* try the next URL from this source */ }
+        }
+        if (!selected) return res.status(502).json({ error: 'This source returned no reachable media host.' });
+
         res.json({
-            url: streams.url,
-            type: streams.type,
-            source: streams.server || sourceKey,
-            quality: streams.quality
+            url: selected.url,
+            type: selected.type || streams.type,
+            source: selected.server || streams.server || sourceKey,
+            quality: selected.quality || streams.quality,
+            allUrls: Array.isArray(streams.allUrls) ? streams.allUrls : []
         });
 
     } catch (error) {

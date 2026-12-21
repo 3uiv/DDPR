@@ -35,6 +35,17 @@ export default {
     if (url.pathname === "/health" && request.method === "GET") {
       return json({ status: "healthy", service: "ddprflix-api", vylaConfigured: Boolean(normalizeBaseUrl(env.VYLA_WORKER_URL)) });
     }
+    if (url.pathname === "/sources" && request.method === "GET") {
+      const base = normalizeBaseUrl(env.VYLA_WORKER_URL);
+      if (!base) return json({ error: "VYLA_WORKER_URL is not configured." }, 503);
+      try {
+        const upstream = await fetch(`${base}/sources`, { headers: { Accept: "application/json" }, signal: AbortSignal.timeout(10000) });
+        const data = await upstream.json();
+        return json(data, upstream.status);
+      } catch (error) {
+        return json({ error: "Could not load playback sources", details: error?.message || "Network request failed" }, 503);
+      }
+    }
     if (url.pathname !== "/playback") return json({ error: "Endpoint not found" }, 404);
     if (request.method !== "GET" && request.method !== "POST") return json({ error: "GET or POST required" }, 405);
 
@@ -67,6 +78,8 @@ export default {
     // as query parameters. Its service type is 'series' for TV episodes.
     const resolveType = type === "tv" ? "series" : "movie";
     const target = new URL(`${base}/resolve/${resolveType}/${encodeURIComponent(tmdbId)}`);
+    const sourceKey = String(body.source ?? url.searchParams.get("source") ?? "").trim();
+    if (sourceKey) target.searchParams.set("source", sourceKey);
     if (season !== null) target.searchParams.set("season", String(season));
     if (episode !== null) target.searchParams.set("episode", String(episode));
 
@@ -101,6 +114,7 @@ export default {
       type: data.type || "hls",
       server: data.source || data.server || null,
       quality: data.quality || null,
+      allUrls: Array.isArray(data.allUrls) ? data.allUrls : [],
     } });
   },
 };

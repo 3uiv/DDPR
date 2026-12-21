@@ -1394,6 +1394,7 @@ input, textarea, [contenteditable="true"], [style*="cursor:text"] {
 .fxp-tm{font-size:12px;font-weight:700;min-width:42px;text-align:right}
 .fxp-row{position:relative;display:flex;align-items:center;justify-content:space-between;margin-top:6px}
 .fxp-l,.fxp-r{display:flex;align-items:center;gap:18px}
+.fx-settings{position:absolute;right:3.5%;bottom:76px;z-index:8;width:min(300px,90vw);padding:16px;border:1px solid #444;border-radius:10px;background:rgba(18,18,18,.97);box-shadow:0 12px 40px #000b}.fx-settings label{display:block;font-size:12px;color:#aaa;margin:0 0 6px}.fx-settings select{width:100%;margin:0 0 14px;padding:10px;background:#292929;color:#fff;border:1px solid #555;border-radius:6px}.fx-settings .fx-setting-note{font-size:11px;color:#888;margin-top:2px}
 .fxp-l .c-pp svg{width:34px;height:34px}
 .fxp-t{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);max-width:34%;font-size:12px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;pointer-events:none}
 
@@ -5735,16 +5736,17 @@ const FX_IMG="https://image.tmdb.org/t/p/";
 /* Playback hook. Return a playable MP4 or HLS URL (or { url, type }) for
    media you have permission to stream. Keep provider-specific discovery outside
    this player. item = { id, type:"movie"|"tv", title, yr, ov, bd, po }. */
-async function flixGetSource(item){
+async function flixGetSource(item, sourceKey){
   if(!item||item.id==null)throw new Error("Missing TMDB media ID");
   const params=new URLSearchParams({
     tmdbId:String(item.id),
     type:item.type==="tv"?"tv":"movie"
   });
+  if(sourceKey)params.append("source",String(sourceKey));
   if(item.season!=null)params.append("season",String(item.season));
   if(item.episode!=null)params.append("episode",String(item.episode));
 
-  const response=await fetch(FX_API_DEFAULT+"/playback?"+params.toString());
+  const response=await fetch(FX_API_DEFAULT+"/playback?"+params.toString(),{signal:AbortSignal.timeout(9000)});
   let data;
   try{data=await response.json()}catch(e){throw new Error("Playback API returned an invalid response")}
   if(!response.ok)throw new Error(data&&data.error||"Playback API HTTP "+response.status);
@@ -5956,11 +5958,16 @@ function buildFlix(body,node){
       <div class="fx-cb"><div class="fxp-sr"><div class="fx-sk"><i></i><b></b></div><span class="fxp-tm">0:00</span></div>
         <div class="fxp-row"><div class="fxp-l"><button class="c-pp" aria-label="Play">${PLAY}</button><button class="c-bk" aria-label="Back 10 seconds">${I.b10}</button><button class="c-fw" aria-label="Forward 10 seconds">${I.f10}</button><button class="c-vo" aria-label="Volume">${I.vol}</button></div>
           <span class="fxp-t">${esc(it.title)}</span>
-          <div class="fxp-r"><button title="Audio &amp; Subtitles" aria-label="Audio and subtitles">${I.sub}</button><button title="Episodes" aria-label="Episodes">${I.ep}</button><button title="Settings" aria-label="Settings">${I.gear}</button><button class="c-fs" aria-label="Fullscreen">${I.fsIn}</button></div></div></div>`;
+          <div class="fxp-r"><button class="c-server" title="Server" aria-label="Change server">${I.ep}</button><button title="Audio &amp; Subtitles" aria-label="Audio and subtitles">${I.sub}</button><button title="Episodes" aria-label="Episodes">${I.ep}</button><button class="c-settings" title="Settings" aria-label="Settings">${I.gear}</button><button class="c-fs" aria-label="Fullscreen">${I.fsIn}</button></div></div></div>
+      <div class="fx-settings" hidden><label for="fx-server-select">Playback server</label><select id="fx-server-select"><option value="">Automatic (recommended)</option></select><label for="fx-quality-select">Quality</label><select id="fx-quality-select"><option value="auto">Auto</option></select><div class="fx-setting-note">DDPR will test another available server if playback fails.</div></div>`;
     body.appendChild(p);
     const v=p.querySelector("video"),pm=p.querySelector(".fx-pm"),q=s=>p.querySelector(s);
     const sk=q(".fx-sk"),fill=sk.querySelector("i"),dot=sk.querySelector("b"),tm=q(".fxp-tm");
-    let src=null,idle=0,hls=null;
+    let src=null,idle=0,hls=null,sourceList=[],defaultSource="vidlink",currentSource="",qualityList=[],retrying=false,attempted=new Set();
+    const settings=q(".fx-settings"),serverSelect=q("#fx-server-select"),qualitySelect=q("#fx-quality-select");
+    const loadSourceList=async()=>{try{const r=await fetch(FX_API_DEFAULT+"/sources");if(!r.ok)return;const d=await r.json();sourceList=Array.isArray(d.sources)?d.sources:[];defaultSource=d.defaultSource||defaultSource;serverSelect.innerHTML='<option value="">Automatic (recommended)</option>'+sourceList.map(x=>`<option value="${esc(x.key)}">${esc(x.label||x.key)}</option>`).join("")}catch(e){}};
+    const stopCurrent=()=>{try{if(hls){hls.destroy();hls=null}const frame=p.querySelector("iframe.fx-v");if(frame)frame.remove();v.style.display="block";q(".fx-cb").style.display="";v.pause();v.removeAttribute("src");v.load()}catch(e){}};
+    const setQualityOptions=media=>{qualityList=Array.isArray(media.allUrls)?media.allUrls:[];const vals=[...new Map(qualityList.map((x,i)=>[String(x.quality||"Auto"),{value:String(i),label:String(x.quality||"Auto")}])).values()];qualitySelect.innerHTML='<option value="auto">Auto</option>'+vals.map(x=>`<option value="${x.value}">${esc(x.label)}</option>`).join("")};
     const paint=()=>{const d=v.duration||0,c=v.currentTime||0,pc=d?Math.min(100,c/d*100):0;fill.style.width=pc+"%";dot.style.left=pc+"%";tm.textContent=T(d-c)};
     const wake=()=>{p.classList.remove("idle");clearTimeout(idle);if(src&&!v.paused)idle=setTimeout(()=>p.classList.add("idle"),3000)};
     const toggle=()=>{if(!src)return;v.paused?v.play().catch(()=>{}):v.pause()};
@@ -5983,6 +5990,10 @@ function buildFlix(body,node){
     q(".c-fw").onclick=()=>skip(10);
     q(".c-vo").onclick=()=>{v.muted=!v.muted;q(".c-vo").innerHTML=v.muted?I.mute:I.vol};
     q(".c-fs").onclick=fs;
+    q(".c-settings").onclick=()=>{settings.hidden=!settings.hidden;loadSourceList()};
+    q(".c-server").onclick=()=>{settings.hidden=false;loadSourceList();serverSelect.focus()};
+    serverSelect.onchange=()=>{attempted.clear();startPlayback(serverSelect.value||null,true)};
+    qualitySelect.onchange=()=>{if(qualitySelect.value==="auto")return;const item=qualityList[Number(qualitySelect.value)];if(item&&item.url)attachMedia(item)};
     p.addEventListener("fullscreenchange",()=>{q(".c-fs").innerHTML=document.fullscreenElement===p?I.fsOut:I.fsIn});
     v.addEventListener("click",toggle);
     v.addEventListener("play",()=>{q(".c-pp").innerHTML=I.pause;wake()});
@@ -5996,53 +6007,49 @@ function buildFlix(body,node){
     });
     p.addEventListener("mousemove",wake);p.addEventListener("pointerdown",wake);
     document.addEventListener("keydown",key);
-    try{
-      const result=await flixGetSource(it);
-      const media=typeof result==="string"?{url:result}:result;
-      src=media&&typeof media.url==="string"?media.url.trim():null;
-      if(!src)throw new Error("No playback source returned");
-      if(!/^https?:\/\//i.test(src))throw new Error("Playback URL must use HTTP or HTTPS");
-      if(!p.isConnected)return;
-      // Some Vyla providers return an HTML player page (for example .htm-h265),
-      // not a raw media manifest. A <video> element cannot play an HTML page;
-      // load those provider pages in an iframe instead.
+    async function attachMedia(media){
+      if(!media||typeof media.url!=="string"||!/^https?:\/\//i.test(media.url))throw new Error("This server returned an invalid playback URL");
+      stopCurrent();src=media.url.trim();
       const isProviderPage=/\.html?(?:$|[-?#])/i.test(src);
       if(isProviderPage){
-        const frame=document.createElement("iframe");
-        frame.className="fx-v";
-        frame.src=src;
-        frame.title=it.title+" video player";
-        frame.allow="autoplay; encrypted-media; fullscreen; picture-in-picture";
-        frame.allowFullscreen=true;
-        frame.referrerPolicy="no-referrer";
-        frame.style.border="0";
-        frame.style.display="block";
-        v.style.display="none";
-        v.insertAdjacentElement("afterend",frame);
-        q(".fx-cb").style.display="none";
-        pm.remove();
-        return;
+        const frame=document.createElement("iframe");frame.className="fx-v";frame.src=src;frame.title=it.title+" video player";frame.allow="autoplay; encrypted-media; fullscreen; picture-in-picture";frame.allowFullscreen=true;frame.referrerPolicy="no-referrer";frame.style.border="0";frame.style.display="block";v.style.display="none";v.insertAdjacentElement("afterend",frame);q(".fx-cb").style.display="none";return;
       }
+      v.style.display="block";const old=p.querySelector("iframe.fx-v");if(old)old.remove();q(".fx-cb").style.display="";
       const isHls=(media.type==="hls")||(/\.m3u8(?:$|[?#])/i.test(src));
-      if(isHls){
-        if(v.canPlayType("application/vnd.apple.mpegurl")){
-          v.src=src;
-        }else{
-          const Hls=await fxLoadHlsLibrary();
-          if(!p.isConnected)return;
-          if(!Hls.isSupported())throw new Error("HLS playback is not supported in this browser");
-          hls=new Hls();hls.loadSource(src);hls.attachMedia(v);
-          hls.on(Hls.Events.ERROR,(_,data)=>{if(data&&data.fatal){pm.innerHTML='<div class="fx-nosrc"><b>Playback failed</b><span>The stream could not be loaded. Check the source URL and its CORS settings.</span></div>';pm.style.display="grid";}});
-        }
-      }else{
-        v.src=src;
-      }
-      pm.remove();
+      if(isHls){if(v.canPlayType("application/vnd.apple.mpegurl")){v.src=src}else{const Hls=await fxLoadHlsLibrary();if(!p.isConnected)return;if(!Hls.isSupported())throw new Error("HLS playback is not supported in this browser");hls=new Hls();hls.loadSource(src);hls.attachMedia(v);hls.on(Hls.Events.ERROR,(_,data)=>{if(data&&data.fatal)v.dispatchEvent(new Event("error"))})}}
+      else v.src=src;
       v.play().catch(()=>{});paint();
-    }catch(e){
-      if(!p.isConnected)return;
-      pm.innerHTML=`<div class="fx-nosrc"><b>${esc(e&&e.message||"No video source connected")}</b><span>Playback needs a valid MP4 or HLS URL that this site is allowed to use.</span></div>`;
+      if(media.allUrls&&media.allUrls.length)setQualityOptions(media);else setQualityOptions({allUrls:[]});
     }
+    async function startPlayback(sourceKey,manual){
+      if(!p.isConnected)return;
+      stopCurrent();src=null;attempted.clear();pm.style.display="grid";
+      const candidates=sourceKey?[sourceKey,...sourceList.map(x=>x.key).filter(k=>k!==sourceKey)]:[defaultSource,...sourceList.map(x=>x.key).filter(k=>k!==defaultSource)];
+      for(const key of [...new Set(candidates)]){
+        if(!p.isConnected)return;
+        attempted.add(key);currentSource=key;
+        pm.innerHTML='<div class="fx-sp"></div><div class="fx-nosrc"><b>'+(key===sourceKey&&manual?"Switching server…":"Checking "+esc((sourceList.find(x=>x.key===key)||{}).label||key)+"…")+'</b><span>Testing whether this server returns playable media.</span></div>';
+        try{
+          const result=await flixGetSource(it,key);const media=typeof result==="string"?{url:result}:result;
+          if(!media||!media.url)throw new Error("No stream returned");
+          if(!p.isConnected)return;setQualityOptions(media);await attachMedia(media);
+          if(serverSelect.options.length)serverSelect.value=key;
+          if(!p.querySelector("iframe.fx-v")){
+            await new Promise((resolve,reject)=>{
+              if(v.readyState>=1)return resolve();
+              const done=()=>{cleanup();resolve()},bad=()=>{cleanup();reject(new Error("Media could not be opened by the player"))};
+              const timer=setTimeout(()=>{cleanup();reject(new Error("Timed out waiting for playable media"))},12000);
+              const cleanup=()=>{clearTimeout(timer);v.removeEventListener("loadedmetadata",done);v.removeEventListener("error",bad)};
+              v.addEventListener("loadedmetadata",done,{once:true});v.addEventListener("error",bad,{once:true});
+            });
+          }
+          pm.remove();return;
+        }catch(e){stopCurrent();const frame=p.querySelector("iframe.fx-v");if(frame)frame.remove();v.style.display="block";q(".fx-cb").style.display="";}
+      }
+      src=null;pm.innerHTML='<div class="fx-nosrc"><b>No compatible server found</b><span>DDPR tested the available servers, but none returned media the player could open. Try again later or choose another title.</span><button class="fx-retry" style="margin-top:16px;padding:10px 16px;border:1px solid #666;border-radius:6px;background:#242424;color:#fff;cursor:pointer">Retry servers</button></div>';
+      const retry=q(".fx-retry");if(retry)retry.onclick=()=>startPlayback(sourceKey,manual);
+    }
+    loadSourceList().then(()=>startPlayback(defaultSource,false));
   }
 
   /* ---------- intro: the D ---------- */
