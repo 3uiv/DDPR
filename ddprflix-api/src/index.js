@@ -127,6 +127,24 @@ export default {
     }
     if (url.pathname === "/" && request.method === "GET") return json({ name: "DDPRflix API", status: "online", version: "1.5.0" });
     if (url.pathname === "/health" && request.method === "GET") return json({ status: "healthy", service: "ddprflix-api", vylaConfigured: Boolean(normalizeBaseUrl(env.VYLA_WORKER_URL)), proxyConfigured: Boolean(env.STREAM_PROXY_SECRET) });
+    if ((url.pathname === "/provider-report" && request.method === "POST") || (url.pathname === "/diagnostics/providers" && request.method === "GET")) {
+      const base = normalizeBaseUrl(env.VYLA_WORKER_URL);
+      if (!base) return json({ error: "VYLA_WORKER_URL is not configured." }, 503);
+      let body;
+      if (request.method === "POST") {
+        try { body = await request.json(); } catch { return json({ error: "Invalid JSON body" }, 400); }
+        if (!body || typeof body.sourceKey !== "string" || !["playback-success", "playback-failure"].includes(body.outcome)) return json({ error: "Invalid provider playback report." }, 400);
+      }
+      try {
+        const upstream = await fetch(`${base}${url.pathname}`, {
+          method: request.method,
+          headers: { Accept: "application/json", ...(body ? { "Content-Type": "application/json" } : {}) },
+          ...(body ? { body: JSON.stringify(body) } : {}),
+          signal: AbortSignal.timeout(8000)
+        });
+        return json(await upstream.json(), upstream.status);
+      } catch (error) { return json({ error: "Could not reach Vyla diagnostics", details: error?.message || "Network request failed" }, 503); }
+    }
     if (url.pathname === "/sources" && request.method === "GET") {
       const base = normalizeBaseUrl(env.VYLA_WORKER_URL);
       if (!base) return json({ error: "VYLA_WORKER_URL is not configured." }, 503);

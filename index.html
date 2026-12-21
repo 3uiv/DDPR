@@ -1403,12 +1403,13 @@ input, textarea, [contenteditable="true"], [style*="cursor:text"] {
 .fx-volume-slider:focus-visible{outline:2px solid #fff;outline-offset:5px}
 .fxp-l .c-pp svg{width:34px;height:34px}
 .fxp-t{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);max-width:34%;font-size:12px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;pointer-events:none}
-.fx-settings-menu{position:absolute;right:66px;bottom:76px;z-index:8;width:230px;padding:16px;background:rgba(20,20,20,.97);border:1px solid rgba(255,255,255,.14);border-radius:8px;box-shadow:0 8px 28px rgba(0,0,0,.55);backdrop-filter:blur(12px)}
+.fx-settings-menu{position:absolute;right:66px;bottom:76px;z-index:8;width:230px;max-height:min(72vh,620px);overflow-y:auto;overscroll-behavior:contain;padding:16px;background:rgba(20,20,20,.97);border:1px solid rgba(255,255,255,.14);border-radius:8px;box-shadow:0 8px 28px rgba(0,0,0,.55);backdrop-filter:blur(12px)}
 .fx-settings-menu[hidden]{display:none}.fx-settings-menu h3{margin:0 0 12px;font-size:14px}.fx-settings-menu .fx-sm-label{display:block;margin:12px 0 7px;color:#aaa;font-size:11px;text-transform:uppercase;letter-spacing:.08em}.fx-speed-list{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}.fx-speed-list button{padding:8px 4px!important;border:1px solid #444!important;border-radius:5px;font-size:12px;line-height:1.2!important;background:#292929}.fx-speed-list button.active{border-color:#e50914!important;background:#501318}.fx-settings-menu .fx-source-name{font-size:12px;color:#ddd;overflow-wrap:anywhere}.fx-settings-menu button:hover{background:#444}
 @media(max-width:600px){.fx-episode-menu{right:12px;bottom:76px;width:min(260px,calc(100vw - 24px))}.fx-settings-menu{right:12px;bottom:76px;width:210px}.fx-server-menu{right:12px;bottom:76px;width:min(250px,calc(100vw - 24px))}.fxp-l,.fxp-r{gap:12px}.fxp-t{display:none}}
 .fx-quality-select{width:100%;padding:9px 10px;border:1px solid #484848;border-radius:6px;background:#292929;color:#fff;font:inherit;font-size:12px;outline:none;transition:border-color .18s,background .18s}
 .fx-quality-select:focus,.fx-quality-select:hover{border-color:#e50914;background:#333}
 .fx-quality-select:disabled{opacity:.55;cursor:not-allowed}
+.fx-track-select{width:100%;margin-top:2px;padding:9px 10px;border:1px solid #484848;border-radius:6px;background:#292929;color:#fff;font:inherit;font-size:12px;outline:none}.fx-track-select:disabled{opacity:.55;cursor:not-allowed}.fx-track-note{display:block;margin-top:5px;color:#888;font-size:10px;line-height:1.4}
 .fx-quality-note{margin-top:6px;color:#888;font-size:10px;line-height:1.4}
 .fx-episode-menu{position:absolute;right:160px;bottom:76px;z-index:10;width:260px;padding:14px;background:rgba(20,20,20,.97);border:1px solid rgba(255,255,255,.14);border-radius:9px;box-shadow:0 12px 36px rgba(0,0,0,.58);backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);transform-origin:bottom right;animation:fxmenuin .18s ease both}
 .fx-episode-menu[hidden]{display:none}.fx-episode-menu h3{margin:0 0 12px;font-size:14px}.fx-episode-menu label{display:block;margin:10px 0 6px;color:#aaa;font-size:10px;text-transform:uppercase;letter-spacing:.08em}.fx-episode-menu select{width:100%;padding:9px 10px;border:1px solid #484848;border-radius:6px;background:#292929;color:#fff;font:inherit;font-size:12px;outline:none}.fx-episode-menu select:focus{border-color:#e50914}.fx-episode-menu .fx-episode-play{width:100%;margin-top:12px;padding:10px!important;border:0!important;border-radius:6px;background:#e50914;color:#fff;font-weight:700;font-size:12px}.fx-episode-menu .fx-episode-play:disabled{opacity:.55;cursor:wait}.fx-episode-status{min-height:14px;margin-top:8px;color:#aaa;font-size:10px;line-height:1.4}
@@ -1608,15 +1609,15 @@ input, textarea, [contenteditable="true"], [style*="cursor:text"] {
 .fx-b.gh,.fx-b.mi{background:rgba(255,255,255,.16);color:#fff;backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px)}
 .fx-b.gh:hover,.fx-b.mi:hover{background:rgba(255,255,255,.27)}
 
-.fx-row{margin:0 0 10px;min-height:0}
+.fx-row{margin:0 0 10px;min-height:0;content-visibility:auto;contain-intrinsic-size:auto 300px}
 .fx-row h2{margin:0 3.4%;font-size:clamp(17px,1.6vw,21px);font-weight:700;letter-spacing:-.01em;display:flex;align-items:center;gap:10px;color:#fff}
 .fx-tb{font-size:10px;font-weight:800;letter-spacing:.05em;background:#e50914;border-radius:3px;padding:3px 7px}
 .fx-sc{padding:30px 3.4% 34px;margin:-10px 0 -14px}
 .fx-ar{top:14px;bottom:18px;width:3.4%}
-.fx-card{width:clamp(128px,13.4vw,176px);margin-right:12px;border-radius:8px;transition:transform .35s cubic-bezier(.2,.7,.2,1),box-shadow .35s;animation:fxcard .55s cubic-bezier(.2,.7,.2,1) calc(var(--i,0)*45ms) backwards}
+.fx-card{width:clamp(128px,13.4vw,176px);margin-right:12px;border-radius:8px;transition:transform .35s cubic-bezier(.2,.7,.2,1),box-shadow .35s;animation:fxcard .34s cubic-bezier(.2,.7,.2,1) calc(var(--i,0)*18ms) backwards}
 .fx-card:hover{transform:translateY(-6px) scale(1.07);box-shadow:0 18px 38px rgba(0,0,0,.7);z-index:8}
 .fx-th{aspect-ratio:2/3;border-radius:8px;background:#161616}
-.fx-th img{transition:transform .6s cubic-bezier(.2,.7,.2,1)}.fx-card:hover .fx-th img{transform:scale(1.04)}
+.fx-th img{display:block;content-visibility:auto;transition:transform .32s cubic-bezier(.2,.7,.2,1)}.fx-card:hover .fx-th img{transform:scale(1.04)}
 .fx-nm{display:none}
 .fx-ov{padding:44px 9px 9px;background:linear-gradient(transparent,rgba(0,0,0,.93) 45%);transform:translateY(8px);transition:opacity .3s,transform .3s}
 .fx-card:hover .fx-ov{transform:none}
@@ -5858,7 +5859,7 @@ function buildFlix(body,node){
     const c=el("div","fx-card"+(rank?" top":""));
     const img=it.po||it.bd;
     const lb=rank?`<span class="fx-lb">${rank===1?"#1 TODAY":rank%2?"TRENDING":"TOP 10"}</span>`:"";
-    c.innerHTML=(rank?`<b class="fx-rank${rank===1?" one":""}">${rank}</b>`:"")+`<div class="fx-th${img?"":" noimg"}">${img?`<img loading="lazy" alt="" src="${FX_IMG}w342${img}">`:""}<span class="fx-pn">${esc(it.title)}</span>${lb}
+    c.innerHTML=(rank?`<b class="fx-rank${rank===1?" one":""}">${rank}</b>`:"")+`<div class="fx-th${img?"":" noimg"}">${img?`<img loading="lazy" decoding="async" fetchpriority="low" alt="" src="${FX_IMG}w342${img}">`:""}<span class="fx-pn">${esc(it.title)}</span>${lb}
       <div class="fx-ov"><b class="fx-ot">${esc(it.title)}</b><div class="fx-bt"><button class="fx-ic pl" title="Play">${PLAY}</button><button class="fx-ic ad"></button><button class="fx-ic mo" title="Details">${MORE}</button></div>
       <div class="fx-mt"><i>${Math.round(it.va*10)}%</i><span>${esc(it.yr)}</span><span class="fx-ty">${it.type==="tv"?"Series":"Movie"}</span></div></div></div>`;
     const im=c.querySelector("img");if(im)im.onerror=()=>{im.remove();c.querySelector(".fx-th").classList.add("noimg")};
@@ -5994,7 +5995,7 @@ function buildFlix(body,node){
       <div class="fx-cb"><div class="fxp-sr"><div class="fx-sk"><i></i><b></b></div><span class="fxp-tm">0:00</span></div>
         <div class="fxp-row"><div class="fxp-l"><button class="c-pp" aria-label="Play">${PLAY}</button><button class="c-bk" aria-label="Back 10 seconds">${I.b10}</button><button class="c-fw" aria-label="Forward 10 seconds">${I.f10}</button><div class="fx-volume-control"><button class="c-vo" aria-label="Mute or unmute" aria-pressed="false">${I.vol}</button><input class="fx-volume-slider" type="range" min="0" max="100" step="1" value="100" aria-label="Volume" title="Volume"></div></div>
           <span class="fxp-t">${esc(it.title)}</span>
-          <div class="fxp-r">${isTv?`<button class="c-episodes" title="Choose season and episode" aria-label="Choose season and episode" aria-expanded="false">${I.ep}</button>`:""}<button class="c-settings" title="Settings" aria-label="Settings" aria-expanded="false">${I.gear}</button><button class="c-server" title="Switch server" aria-label="Switch server" aria-expanded="false">${I.server}</button><button class="c-fs" aria-label="Fullscreen">${I.fsIn}</button></div></div>${isTv?`<div class="fx-episode-menu" hidden><h3>Choose episode</h3><label for="fx-season-select">Season</label><select class="fx-season-select" id="fx-season-select" aria-label="Season"><option>Loading seasons…</option></select><label for="fx-episode-select">Episode</label><select class="fx-episode-select" id="fx-episode-select" aria-label="Episode" disabled><option>Loading episodes…</option></select><button type="button" class="fx-episode-play" disabled>Play episode</button><div class="fx-episode-status" aria-live="polite">Loading show episodes…</div></div>`:""}<div class="fx-server-menu" hidden><h3>Switch server</h3><p class="fx-server-help">Choose a playback provider. If it cannot find this title, DDPR may fall back to another source.</p><div class="fx-server-list"><div class="fx-server-state">Loading available sources…</div></div></div><div class="fx-settings-menu" hidden><h3>Playback settings</h3><span class="fx-sm-label">Playback speed</span><div class="fx-speed-list"><button data-rate="0.5">0.5×</button><button data-rate="0.75">0.75×</button><button data-rate="1" class="active">Normal</button><button data-rate="1.25">1.25×</button><button data-rate="1.5">1.5×</button><button data-rate="2">2×</button></div><span class="fx-sm-label">Video quality</span><select class="fx-quality-select" aria-label="Video quality"><option value="-1">Auto</option></select><div class="fx-quality-note">Quality options depend on the source.</div><span class="fx-sm-label">Current source</span><div class="fx-source-name">Loading source…</div></div></div>`;
+          <div class="fxp-r">${isTv?`<button class="c-episodes" title="Choose season and episode" aria-label="Choose season and episode" aria-expanded="false">${I.ep}</button>`:""}<button class="c-settings" title="Settings" aria-label="Settings" aria-expanded="false">${I.gear}</button><button class="c-server" title="Switch server" aria-label="Switch server" aria-expanded="false">${I.server}</button><button class="c-fs" aria-label="Fullscreen">${I.fsIn}</button></div></div>${isTv?`<div class="fx-episode-menu" hidden><h3>Choose episode</h3><label for="fx-season-select">Season</label><select class="fx-season-select" id="fx-season-select" aria-label="Season"><option>Loading seasons…</option></select><label for="fx-episode-select">Episode</label><select class="fx-episode-select" id="fx-episode-select" aria-label="Episode" disabled><option>Loading episodes…</option></select><button type="button" class="fx-episode-play" disabled>Play episode</button><div class="fx-episode-status" aria-live="polite">Loading show episodes…</div></div>`:""}<div class="fx-server-menu" hidden><h3>Switch server</h3><p class="fx-server-help">Choose a playback provider. If it cannot find this title, DDPR may fall back to another source.</p><div class="fx-server-list"><div class="fx-server-state">Loading available sources…</div></div></div><div class="fx-settings-menu" hidden><h3>Playback settings</h3><span class="fx-sm-label">Playback speed</span><div class="fx-speed-list"><button data-rate="0.5">0.5×</button><button data-rate="0.75">0.75×</button><button data-rate="1" class="active">Normal</button><button data-rate="1.25">1.25×</button><button data-rate="1.5">1.5×</button><button data-rate="2">2×</button></div><span class="fx-sm-label">Video quality</span><select class="fx-quality-select" aria-label="Video quality"><option value="-1">Auto</option></select><div class="fx-quality-note">Quality options depend on the source.</div><span class="fx-sm-label">Audio track</span><select class="fx-audio-select fx-track-select" aria-label="Audio track" disabled><option value="-1">Audio track unavailable</option></select><span class="fx-audio-note fx-track-note">Audio options appear when the source provides multiple tracks.</span><span class="fx-sm-label">Subtitles</span><select class="fx-subtitle-select fx-track-select" aria-label="Subtitles" disabled><option value="-1">Subtitles unavailable</option></select><span class="fx-subtitle-note fx-track-note">Subtitle options appear when available.</span><span class="fx-sm-label">Current source</span><div class="fx-source-name">Loading source…</div></div></div>`;
     body.appendChild(p);
     const v=p.querySelector("video"),pm=p.querySelector(".fx-pm"),q=s=>p.querySelector(s);
     const sk=q(".fx-sk"),fill=sk.querySelector("i"),dot=sk.querySelector("b"),tm=q(".fxp-tm");
@@ -6015,7 +6016,7 @@ function buildFlix(body,node){
       else if(k==="f"){fs()}
       wake();
     };
-    const close=()=>{clearTimeout(idle);document.removeEventListener("keydown",key);try{if(document.fullscreenElement===p)document.exitFullscreen()}catch(e){}try{if(hls){hls.destroy();hls=null}v.pause();v.removeAttribute("src");v.load()}catch(e){}p.remove()};
+    const close=()=>{clearTimeout(idle);clearTimeout(waitingTimer);document.removeEventListener("keydown",key);try{if(document.fullscreenElement===p)document.exitFullscreen()}catch(e){}try{if(hls){hls.destroy();hls=null}v.pause();v.removeAttribute("src");v.load()}catch(e){}p.remove()};
     q(".fx-back").onclick=close;
     q(".c-pp").onclick=toggle;
     q(".c-bk").onclick=()=>skip(-10);
@@ -6054,6 +6055,56 @@ function buildFlix(body,node){
       catch(error){serverList.innerHTML='<div class="fx-server-state">'+esc(error.message||"Could not load sources")+'</div><button type="button" data-reload-sources="1">Try again</button>';}
     };
     const qualitySelect=q(".fx-quality-select"),qualityNote=settingsMenu.querySelector(".fx-quality-note");
+    const audioSelect=q(".fx-audio-select"),subtitleSelect=q(".fx-subtitle-select");
+    const audioNote=q(".fx-audio-note"),subtitleNote=q(".fx-subtitle-note");
+    let trackChangeGuard=false,waitingTimer=0,playbackSuccessReported=false,playbackFailureReported=false,stallStartTime=0;
+    const reportProvider=outcome=>{
+      if(!media||!media.sourceKey)return;
+      if(outcome==="playback-success"){if(playbackSuccessReported)return;playbackSuccessReported=true;}
+      else {if(playbackFailureReported)return;playbackFailureReported=true;}
+      fetch(FX_API_DEFAULT+"/provider-report",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({sourceKey:String(media.sourceKey),outcome}),keepalive:true}).catch(()=>{});
+    };
+    const trackLabel=(track,index,kind)=>{
+      const lang=track.lang||track.language||"";
+      const label=track.name||track.label||"";
+      const codec=track.codec?" · "+track.codec:"";
+      return (label||lang||(`${kind} ${index+1}`))+(lang&&label&&!label.toLowerCase().includes(lang.toLowerCase())?" ("+lang+")":"")+codec;
+    };
+    const refreshTracks=()=>{
+      if(trackChangeGuard)return;
+      trackChangeGuard=true;
+      const savedAudio=String(gs("flixAudioLanguage",""));
+      const savedSubs=String(gs("flixSubtitleLanguage","off"));
+      let audios=[],subtitles=[];
+      if(hls){
+        audios=(hls.audioTracks||[]).map((track,index)=>({index,lang:track.lang||track.language||"",label:track.name||track.lang||("Audio "+(index+1))}));
+        subtitles=(hls.subtitleTracks||[]).map((track,index)=>({index,actualIndex:index,lang:track.lang||track.language||"",label:track.name||track.lang||("Subtitle "+(index+1))}));
+      }else{
+        try{audios=Array.from(v.audioTracks||[]).map((track,index)=>({index,lang:track.language||"",label:track.label||track.language||("Audio "+(index+1))}))}catch{}
+        try{subtitles=Array.from(v.textTracks||[]).filter(track=>track.kind!=="metadata").map((track,index)=>({index,lang:track.language||"",label:track.label||track.language||("Subtitle "+(index+1))}))}catch{}
+      }
+      audioSelect.innerHTML=audios.length?'<option value="-1">Default audio</option>'+audios.map(x=>`<option value="${x.index}">${esc(trackLabel(x,x.index,"Audio"))}</option>`).join(""):'<option value="-1">Audio track unavailable</option>';
+      audioSelect.disabled=!audios.length;
+      if(audios.length){let selected=audios.find(x=>savedAudio&&x.lang.toLowerCase()===savedAudio.toLowerCase());if(!selected&&hls&&hls.audioTrack>=0)selected=audios.find(x=>x.index===hls.audioTrack);if(selected){audioSelect.value=String(selected.index);if(savedAudio&&hls&&hls.audioTrack!==selected.index)hls.audioTrack=selected.index;else if(savedAudio&&!hls&&v.audioTracks){for(let i=0;i<v.audioTracks.length;i++)v.audioTracks[i].enabled=i===selected.index}}audioNote.textContent=audios.length>1?audios.length+" audio tracks available.":"One audio track is available."}else audioNote.textContent="This source does not expose selectable audio tracks.";
+      subtitleSelect.innerHTML='<option value="-1">Off</option>'+subtitles.map(x=>`<option value="${x.index}">${esc(trackLabel(x,x.index,"Subtitle"))}</option>`).join("");
+      subtitleSelect.disabled=!subtitles.length;
+      if(subtitles.length){let selected=subtitles.find(x=>savedSubs!=="off"&&x.lang.toLowerCase()===savedSubs.toLowerCase());if(!selected&&hls&&hls.subtitleTrack>=0)selected=subtitles.find(x=>x.index===hls.subtitleTrack);if(selected){subtitleSelect.value=String(selected.index);if(savedSubs!=="off"&&hls&&hls.subtitleTrack!==selected.index)hls.subtitleTrack=selected.index;else if(savedSubs!=="off"&&!hls&&v.textTracks){for(let i=0;i<v.textTracks.length;i++)v.textTracks[i].mode=i===selected.index?"showing":"disabled"}}else if(savedSubs==="off"){subtitleSelect.value="-1";if(hls&&hls.subtitleTrack!==-1)hls.subtitleTrack=-1;else if(!hls&&v.textTracks)for(let i=0;i<v.textTracks.length;i++)v.textTracks[i].mode="disabled"}subtitleNote.textContent=subtitles.length+" subtitle track"+(subtitles.length===1?"":"s")+" available."}else subtitleNote.textContent="This source does not provide selectable subtitles.";
+      trackChangeGuard=false;
+    };
+    audioSelect.addEventListener("change",()=>{
+      const index=Number(audioSelect.value);if(!Number.isInteger(index))return;
+      try{if(hls)hls.audioTrack=index;else if(v.audioTracks){for(let i=0;i<v.audioTracks.length;i++)v.audioTracks[i].enabled=i===index}}
+      catch{};
+      const tracks=hls?(hls.audioTracks||[]):Array.from(v.audioTracks||[]);const lang=tracks[index]?.lang||tracks[index]?.language||"";store.set("flixAudioLanguage",lang);wake();
+    });
+    subtitleSelect.addEventListener("change",()=>{
+      const index=Number(subtitleSelect.value);if(!Number.isInteger(index))return;
+      try{if(hls)hls.subtitleTrack=index;else if(v.textTracks){for(let i=0;i<v.textTracks.length;i++)v.textTracks[i].mode=i===index?"showing":"disabled"}}
+      catch{};
+      const tracks=hls?(hls.subtitleTracks||[]):Array.from(v.textTracks||[]);const lang=index<0?"off":(tracks[index]?.lang||tracks[index]?.language||"on");store.set("flixSubtitleLanguage",lang);wake();
+    });
+    v.addEventListener("playing",()=>{clearTimeout(waitingTimer);waitingTimer=0;stallStartTime=0;reportProvider("playback-success");});
+    v.addEventListener("waiting",()=>{if(waitingTimer||!src||v.paused)return;stallStartTime=v.currentTime||0;waitingTimer=setTimeout(()=>{waitingTimer=0;if(!p.isConnected||v.paused)return;if(Math.abs((v.currentTime||0)-stallStartTime)<0.5)handleMediaFailure("Playback stalled for too long.",attemptId)},30000)});
     const setQualityOptions=(levels)=>{
       const unique=[];const seen=new Set();
       (levels||[]).forEach((level,index)=>{const h=Number(level&&level.height)||0;if(h&&!seen.has(h)){seen.add(h);unique.push({height:h,index})}});
@@ -6193,6 +6244,7 @@ function buildFlix(body,node){
     };
     const handleMediaFailure=async(reason,token)=>{
       if(token!==attemptId||!p.isConnected||fallbackBusy)return;
+      reportProvider("playback-failure");
       // A user-selected provider gets a direct/proxy attempt, but must never
       // kick off a fresh automatic provider sweep when that manual choice fails.
       if(manualSwitch&&manualSwitch.token===token){
@@ -6223,8 +6275,9 @@ function buildFlix(body,node){
     };
     const startMedia=async(url,isProxy)=>{
       const token=++attemptId;
+      clearTimeout(waitingTimer);waitingTimer=0;stallStartTime=0;playbackSuccessReported=false;playbackFailureReported=false;
       currentIsProxy=Boolean(isProxy);
-      setQualityOptions([]);
+      setQualityOptions([]);audioSelect.innerHTML='<option value="-1">Loading audio tracks…</option>';audioSelect.disabled=true;subtitleSelect.innerHTML='<option value="-1">Loading subtitles…</option>';subtitleSelect.disabled=true;
       clearMedia();
       src=url;
       const isHls=(media.type==="hls")||(/\.m3u8(?:$|[?#])/i.test(url));
@@ -6238,15 +6291,16 @@ function buildFlix(body,node){
           hls=new Hls({enableWorker:true,xhrSetup:(xhr)=>{xhr.withCredentials=false;}});
           hls.on(Hls.Events.MANIFEST_PARSED,()=>{
             if(!p.isConnected)return;
-            setQualityOptions(hls?hls.levels:[]);
+            setQualityOptions(hls?hls.levels:[]);refreshTracks();
           });
+          [Hls.Events.AUDIO_TRACKS_UPDATED,Hls.Events.SUBTITLE_TRACKS_UPDATED,Hls.Events.AUDIO_TRACK_SWITCHED,Hls.Events.SUBTITLE_TRACK_SWITCH].filter(Boolean).forEach(eventName=>hls.on(eventName,()=>{if(p.isConnected)refreshTracks()}));
           hls.on(Hls.Events.LEVEL_SWITCHED,(_,data)=>{
             if(!hls||!hls.levels||!hls.levels[data.level])return;
             const current=hls.levels[data.level].height;
             qualityNote.textContent=(hls.autoLevelEnabled?"Auto · ":"")+current+"p";
           });
           hls.on(Hls.Events.ERROR,(_,data)=>{
-            if(data&&data.fatal)handleMediaFailure("The stream failed to load.",token);
+            if(data&&data.fatal)handleMediaFailure("The stream failed to load.",token)
           });
           hls.loadSource(url);hls.attachMedia(v);
         }
@@ -6255,6 +6309,12 @@ function buildFlix(body,node){
       }
       const mediaError=()=>handleMediaFailure("The browser could not play this stream.",token);
       v.addEventListener("error",mediaError,{once:true});
+      if(!isHls||v.canPlayType("application/vnd.apple.mpegurl")){
+        const nativeTracksChanged=()=>{if(p.isConnected)refreshTracks()};
+        try{v.textTracks&&v.textTracks.addEventListener("addtrack",nativeTracksChanged)}catch{}
+        try{v.audioTracks&&v.audioTracks.addEventListener("addtrack",nativeTracksChanged)}catch{}
+        v.addEventListener("loadedmetadata",nativeTracksChanged,{once:true});
+      }
       pm.style.display="none";
       v.play().catch(()=>{});
       paint();

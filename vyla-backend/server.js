@@ -16,6 +16,33 @@ const CONFIG = {
 
 let sdk;
 
+// In-memory provider health. Playback reports come from the player after media
+// actually starts (or fails), so a URL resolving successfully is not mistaken
+// for a stream that genuinely plays. Stats reset when this service restarts.
+const providerHealth = new Map();
+function healthFor(key) {
+    if (!providerHealth.has(key)) providerHealth.set(key, {
+        resolveSuccesses: 0, resolveFailures: 0, playbackSuccesses: 0,
+        playbackFailures: 0, avgResolveMs: 0, lastQuality: null, lastSeen: null
+    });
+    return providerHealth.get(key);
+}
+function recordResolve(key, ok, elapsedMs, quality = null) {
+    const h = healthFor(key);
+    if (ok) h.resolveSuccesses++; else h.resolveFailures++;
+    h.avgResolveMs = h.avgResolveMs ? h.avgResolveMs * 0.8 + elapsedMs * 0.2 : elapsedMs;
+    if (quality) h.lastQuality = String(quality).slice(0, 24);
+    h.lastSeen = new Date().toISOString();
+}
+function healthScore(key) {
+    const h = healthFor(key);
+    const playbackTotal = h.playbackSuccesses + h.playbackFailures;
+    const resolveTotal = h.resolveSuccesses + h.resolveFailures;
+    const playbackRate = (h.playbackSuccesses + 1) / (playbackTotal + 2);
+    const resolveRate = (h.resolveSuccesses + 1) / (resolveTotal + 2);
+    return { playbackRate, resolveRate, avgResolveMs: h.avgResolveMs || 60000 };
+}
+
 async function initSDK() {
     try {
         console.log('Initializing Vyla SDK...');
@@ -26,9 +53,9 @@ async function initSDK() {
     }
 }
 
-// Quality-aware source resolution. Auto mode samples enabled providers in a
-// bounded worker pool, then selects the best explicitly reported resolution.
-// Manual source mode keeps the prior first-working-source behavior.
+// Quality- and reliability-aware source resolution. Auto mode samples enabled
+// providers in a bounded worker pool, then ranks explicit resolution metadata
+// alongside observed playback success. Manual source mode stays unchanged.
 const withTimeout = (promise, ms, label) => new Promise((resolve, reject) => {
     const timer = setTimeout(() => reject(new Error(`${label} timed out after ${ms}ms`)), ms);
     Promise.resolve(promise).then(
@@ -37,8 +64,8 @@ const withTimeout = (promise, ms, label) => new Promise((resolve, reject) => {
     );
 });
 
-const SOURCE_TIMEOUT_MS = Math.max(3000, Number(process.env.SOURCE_TIMEOUT_MS) || 8000);
-const QUALITY_SCAN_CONCURRENCY = Math.min(32, Math.max(4, Number(process.env.QUALITY_SCAN_CONCURRENCY) || 24));
+const SOURCE_TIMEOUT_MS = Math.max(3000, Number(process.env.SOURCE_TIMEOUT_MS) || 7000);
+const QUALITY_SCAN_CONCURRENCY = Math.min(32, Math.max(4, Number(process.env.QUALITY_SCAN_CONCURRENCY) || 32));
 
 function qualityRank(candidate, streams) {
     const raw = [candidate?.quality, candidate?.resolution, candidate?.height,
@@ -135,19 +162,23 @@ app.get('/resolve/:type/:id', async (req, res) => {
     // as soon as it yields a playable URL, preserving manual source semantics.
     if (requestedSource) {
         for (const source of orderedSources) {
+            const sourceStarted = Date.now();
             try {
                 const streams = await withTimeout(sdk.getStream(source.key, id, season, episode), SOURCE_TIMEOUT_MS, `Source ${source.key}`);
                 const candidates = getValidCandidates(streams, source);
                 if (!candidates.length) {
+                    recordResolve(source.key, false, Date.now() - sourceStarted);
                     failures.push({ source: source.key, reason: 'No valid HTTP media URL returned' });
                     continue;
                 }
                 const best = candidates.sort((a, b) => b.rank - a.rank)[0];
                 best.streams = streams;
+                recordResolve(source.key, true, Date.now() - sourceStarted, best.quality);
                 console.log(`Resolved ${type} ${id} using ${source.key} (${best.quality || 'quality unknown'})`);
                 return res.json(responseFor(best, orderedSources));
             } catch (error) {
                 const reason = error?.message || 'Unknown source error';
+                recordResolve(source.key, false, Date.now() - sourceStarted);
                 failures.push({ source: source.key, reason });
                 console.warn(`Source ${source.key} failed for ${id}: ${reason}`);
             }
@@ -161,19 +192,23 @@ app.get('/resolve/:type/:id', async (req, res) => {
                 const index = nextIndex++;
                 if (index >= orderedSources.length) return;
                 const source = orderedSources[index];
+                const sourceStarted = Date.now();
                 try {
                     const streams = await withTimeout(sdk.getStream(source.key, id, season, episode), SOURCE_TIMEOUT_MS, `Source ${source.key}`);
                     const candidates = getValidCandidates(streams, source);
                     if (!candidates.length) {
+                        recordResolve(source.key, false, Date.now() - sourceStarted);
                         failures.push({ source: source.key, reason: 'No valid HTTP media URL returned' });
                         continue;
                     }
                     const best = candidates.sort((a, b) => b.rank - a.rank)[0];
                     best.streams = streams;
+                    recordResolve(source.key, true, Date.now() - sourceStarted, best.quality);
                     results[index] = best;
                     console.log(`Quality candidate ${source.key}: ${best.quality || 'unknown'}`);
                 } catch (error) {
                     const reason = error?.message || 'Unknown source error';
+                    recordResolve(source.key, false, Date.now() - sourceStarted);
                     failures.push({ source: source.key, reason });
                     console.warn(`Source ${source.key} failed for ${id}: ${reason}`);
                 }
@@ -183,7 +218,18 @@ app.get('/resolve/:type/:id', async (req, res) => {
         const validResults = results.filter(Boolean);
         if (validResults.length) {
             // Stable tie-break: retain the provider's existing preference order.
-            validResults.sort((a, b) => b.rank - a.rank);
+            validResults.sort((a, b) => {
+                const ah = healthScore(a.source.key), bh = healthScore(b.source.key);
+                // Resolution remains the main target, but a provider with a
+                // proven playback-failure history is penalized proportionally.
+                const aQualityScore = a.rank * ah.playbackRate;
+                const bQualityScore = b.rank * bh.playbackRate;
+                if (bQualityScore !== aQualityScore) return bQualityScore - aQualityScore;
+                if (b.rank !== a.rank) return b.rank - a.rank;
+                if (bh.resolveRate !== ah.resolveRate) return bh.resolveRate - ah.resolveRate;
+                if (ah.avgResolveMs !== bh.avgResolveMs) return ah.avgResolveMs - bh.avgResolveMs;
+                return orderedSources.indexOf(a.source) - orderedSources.indexOf(b.source);
+            });
             const best = validResults[0];
             console.log(`Selected ${best.source.key} for ${type} ${id}: ${best.quality || 'quality unknown'} (${validResults.length} valid providers)`);
             return res.json(responseFor(best, orderedSources));
@@ -204,6 +250,39 @@ const PORT = Number(process.env.PORT) || 3000;
 const DEFAULT_SOURCE = process.env.VYLA_SOURCE_KEY || 'vidlink';
 
 app.get('/health', (_req, res) => res.status(sdk ? 200 : 503).json({ status: sdk ? 'healthy' : 'starting', service: 'vyla-backend', sdkReady: Boolean(sdk) }));
+
+app.post('/provider-report', (req, res) => {
+    const key = typeof req.body?.sourceKey === 'string' ? req.body.sourceKey.trim().slice(0, 100) : '';
+    const outcome = req.body?.outcome;
+    if (!key || !['playback-success', 'playback-failure'].includes(outcome)) {
+        return res.status(400).json({ error: 'A sourceKey and valid playback outcome are required.' });
+    }
+    if (!sdk || !sdk.getSources(true).some(source => source.key === key)) {
+        return res.status(400).json({ error: 'Unknown playback source.' });
+    }
+    const h = healthFor(key);
+    if (outcome === 'playback-success') h.playbackSuccesses++;
+    else h.playbackFailures++;
+    h.lastSeen = new Date().toISOString();
+    res.json({ ok: true });
+});
+
+app.get('/diagnostics/providers', (_req, res) => {
+    const sources = sdk ? sdk.getSources(true) : [];
+    const rows = sources.map(source => {
+        const h = healthFor(source.key);
+        const total = h.playbackSuccesses + h.playbackFailures;
+        return {
+            key: source.key, label: source.label,
+            resolveSuccesses: h.resolveSuccesses, resolveFailures: h.resolveFailures,
+            playbackSuccesses: h.playbackSuccesses, playbackFailures: h.playbackFailures,
+            playbackSuccessRate: total ? Number((h.playbackSuccesses / total).toFixed(3)) : null,
+            avgResolveMs: Math.round(h.avgResolveMs || 0), lastQuality: h.lastQuality,
+            lastSeen: h.lastSeen
+        };
+    });
+    res.set('Cache-Control', 'no-store').json({ generatedAt: new Date().toISOString(), note: 'Process-local metrics; reset when the service restarts.', providers: rows });
+});
 
 app.get('/sources', (_req, res) => {
     if (!sdk) return res.status(503).json({ error: 'SDK not ready' });

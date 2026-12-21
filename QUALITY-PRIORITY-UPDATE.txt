@@ -1,17 +1,13 @@
-DDPR QUALITY-PRIORITY UPDATE
+DDPR QUALITY + PROVIDER RELIABILITY UPDATE
 
 Backend: vyla-backend/server.js
 
-What changed:
-- Automatic playback now checks enabled providers with bounded concurrency and ranks streams using explicit quality/resolution metadata.
-- Resolution priority: 2160p/4K, 1440p, 1080p, 720p, 576p, 540p, 480p, 360p, 240p.
-- If providers report the same resolution, the existing provider preference order is retained.
-- If no provider reports a resolution, the existing preferred provider order is retained as the tie-breaker; no resolution is fabricated.
-- Manual server selection remains first-priority and returns as soon as the chosen provider yields a valid stream. Existing exclusion/fallback query handling is preserved.
-- Provider requests use a bounded worker pool (default 24 concurrent) and an 8-second per-provider timeout. Configure with QUALITY_SCAN_CONCURRENCY (4-32) and SOURCE_TIMEOUT_MS (minimum 3000ms).
+- Automatic mode checks enabled providers in a bounded worker pool (default 32 concurrent; configurable with QUALITY_SCAN_CONCURRENCY, 4–32).
+- Provider request timeout defaults to 7 seconds (configurable with SOURCE_TIMEOUT_MS, minimum 3 seconds).
+- Explicit resolution metadata is ranked from 2160p/4K down through 1440p, 1080p, 720p and lower resolutions.
+- Real player playback success/failure reports influence future automatic choices. Quality remains important, but a provider with a proven playback-failure history is penalized.
+- Provider resolution reliability and response time break ties.
+- Manual server selection and existing fallback behavior are preserved.
+- GET /diagnostics/providers exposes aggregate process-local provider health. Metrics reset when Railway restarts.
 
-Deployment:
-Replace the repository's vyla-backend/server.js with this version, commit and push. Railway should redeploy from the connected GitHub branch. This ZIP does not itself deploy to Railway.
-
-Note:
-The ranking can only compare quality metadata the providers actually return. HLS adaptive quality selection in the player remains available for streams that expose multiple HLS levels.
+The player reports only the provider key and playback outcome. It does not send the title ID or watch history.
