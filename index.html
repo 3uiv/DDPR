@@ -1373,14 +1373,6 @@ input, textarea, [contenteditable="true"], [style*="cursor:text"] {
 .fx-pl{position:absolute;inset:0;z-index:40;background:#000;color:#fff;font-family:"Helvetica Neue",Helvetica,Arial,sans-serif;animation:fxfade .3s both}
 .fx-pl *{box-sizing:border-box}.fx-pl button{color:inherit}.fx-pl svg{display:block}
 .fx-v{position:absolute;inset:0;width:100%;height:100%;background:#000}
-.fx-embed-stage{position:absolute;inset:0;z-index:2;background:#000;display:none}
-.fx-embed-stage iframe{width:100%;height:100%;border:0;background:#000}
-.fx-pl.fx-embed-mode .fx-cb{display:none}
-.fx-embed-tools{position:absolute;top:14px;right:14px;z-index:4;display:flex;gap:8px;align-items:center;padding:8px 10px;border-radius:10px;background:rgba(0,0,0,.78);color:#fff;font:13px Arial,sans-serif}
-.fx-embed-tools button{border:1px solid #ffffff55;background:#222;color:#fff;border-radius:7px;padding:7px 10px;cursor:pointer}
-.fx-embed-tools button:disabled{opacity:.4;cursor:not-allowed}
-.fx-embed-tools .fx-embed-label{max-width:180px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-
 .fx-pm{position:absolute;inset:0;display:grid;place-items:center;z-index:1;pointer-events:none}
 .fx-sp{width:54px;height:54px;border-radius:50%;border:5px solid rgba(255,255,255,.18);border-top-color:#e50914;animation:fxspin .9s linear infinite}
 @keyframes fxspin{to{transform:rotate(360deg)}}
@@ -6039,14 +6031,14 @@ function buildFlix(body,node){
       fsOut:SV('<path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5"/>')
     };
     const T=t=>{t=Math.max(0,Math.floor(t||0));const h=Math.floor(t/3600),m=Math.floor(t%3600/60),s=t%60;return(h?h+":"+String(m).padStart(2,"0"):m)+":"+String(s).padStart(2,"0")};
-    p.innerHTML=`<video class="fx-v" playsinline></video><div class="fx-embed-stage" hidden></div><button class="fx-back" aria-label="Back">${I.back}</button>
+    p.innerHTML=`<video class="fx-v" playsinline></video><button class="fx-back" aria-label="Back">${I.back}</button>
       <div class="fx-pm"><div class="fx-sp"></div></div>
       <div class="fx-cb"><div class="fxp-sr"><div class="fx-sk"><i></i><b></b></div><span class="fxp-tm">0:00</span></div>
         <div class="fxp-row"><div class="fxp-l"><button class="c-pp" aria-label="Play">${PLAY}</button><button class="c-bk" aria-label="Back 10 seconds">${I.b10}</button><button class="c-fw" aria-label="Forward 10 seconds">${I.f10}</button><div class="fx-volume-control"><button class="c-vo" aria-label="Mute or unmute" aria-pressed="false">${I.vol}</button><input class="fx-volume-slider" type="range" min="0" max="100" step="1" value="100" aria-label="Volume" title="Volume"></div></div>
           <span class="fxp-t">${esc(it.title)}</span>
           <div class="fxp-r">${isTv?`<button class="c-episodes" title="Choose season and episode" aria-label="Choose season and episode" aria-expanded="false">${I.ep}</button>`:""}<button class="c-settings" title="Settings" aria-label="Settings" aria-expanded="false">${I.gear}</button><button class="c-server" title="Switch server" aria-label="Switch server" aria-expanded="false">${I.server}</button><button class="c-fs" aria-label="Fullscreen">${I.fsIn}</button></div></div>${isTv?`<div class="fx-episode-menu" hidden><h3>Choose episode</h3><label for="fx-season-select">Season</label><select class="fx-season-select" id="fx-season-select" aria-label="Season"><option>Loading seasons…</option></select><label for="fx-episode-select">Episode</label><select class="fx-episode-select" id="fx-episode-select" aria-label="Episode" disabled><option>Loading episodes…</option></select><button type="button" class="fx-episode-play" disabled>Play episode</button><div class="fx-episode-status" aria-live="polite">Loading show episodes…</div></div>`:""}<div class="fx-server-menu" hidden><h3>Switch server</h3><p class="fx-server-help">Choose a playback provider. If it cannot find this title, DDPR may fall back to another source.</p><div class="fx-server-list"><div class="fx-server-state">Loading available sources…</div></div></div><div class="fx-settings-menu" hidden><h3>Playback settings</h3><span class="fx-sm-label">Playback speed</span><div class="fx-speed-list"><button data-rate="0.5">0.5×</button><button data-rate="0.75">0.75×</button><button data-rate="1" class="active">Normal</button><button data-rate="1.25">1.25×</button><button data-rate="1.5">1.5×</button><button data-rate="2">2×</button></div><span class="fx-sm-label">Video quality</span><select class="fx-quality-select" aria-label="Video quality"><option value="-1">Auto</option></select><div class="fx-quality-note">Quality options depend on the source.</div><span class="fx-sm-label">Audio track</span><select class="fx-audio-select fx-track-select" aria-label="Audio track" disabled><option value="-1">Audio track unavailable</option></select><span class="fx-audio-note fx-track-note">Audio options appear when the source provides multiple tracks.</span><span class="fx-sm-label">Subtitles</span><select class="fx-subtitle-select fx-track-select" aria-label="Subtitles" disabled><option value="-1">Subtitles unavailable</option></select><span class="fx-subtitle-note fx-track-note">Subtitle options appear when available.</span><span class="fx-sm-label">Current source</span><div class="fx-source-name">Loading source…</div></div></div>`;
     body.appendChild(p);
-    const q=s=>p.querySelector(s),v=q("video"),pm=q(".fx-pm"),embedStage=q(".fx-embed-stage");
+    const v=p.querySelector("video"),pm=p.querySelector(".fx-pm"),q=s=>p.querySelector(s);
     const sk=q(".fx-sk"),fill=sk.querySelector("i"),dot=sk.querySelector("b"),tm=q(".fxp-tm");
     let src=null,idle=0,hls=null,media=null;
     let tvSeasons=[],tvSeasonEpisodes=new Map(),tvSelectedSeason=null,episodeSwitchBusy=false;
@@ -6077,7 +6069,7 @@ function buildFlix(body,node){
       else if(k==="f"){fs()}
       wake();
     };
-    const close=()=>{writeWatchProgress(true);clearTimeout(idle);clearTimeout(waitingTimer);clearTimeout(audioCheckTimer);document.removeEventListener("keydown",key);try{if(document.fullscreenElement===p)document.exitFullscreen()}catch(e){}try{if(hls){hls.destroy();hls=null}v.pause();v.removeAttribute("src");v.load();embedStage.replaceChildren()}catch(e){}p.remove();renderContinue(root.querySelector(".fx-continue"))};
+    const close=()=>{writeWatchProgress(true);const cw=root.querySelector(".fx-continue");if(cw)renderContinue(cw);clearTimeout(idle);clearTimeout(waitingTimer);clearTimeout(audioCheckTimer);document.removeEventListener("keydown",key);try{if(document.fullscreenElement===p)document.exitFullscreen()}catch(e){}try{if(hls){hls.destroy();hls=null}v.pause();v.removeAttribute("src");v.load()}catch(e){}p.remove()};
     q(".fx-back").onclick=close;
     q(".c-pp").onclick=toggle;
     q(".c-bk").onclick=()=>skip(-10);
@@ -6281,48 +6273,10 @@ function buildFlix(body,node){
       v.removeAttribute("src");
       try{v.load()}catch{}
     };
-    let embedProviders=[],embedIndex=-1,embedMode=false;
-    const showEmbedProvider=(index)=>{
-      if(!embedProviders.length)return false;
-      embedIndex=(index+embedProviders.length)%embedProviders.length;
-      const provider=embedProviders[embedIndex];
-      clearTimeout(waitingTimer);clearTimeout(audioCheckTimer);
-      if(hls){try{hls.destroy()}catch{}hls=null;}
-      v.pause();v.removeAttribute("src");try{v.load()}catch{}
-      const frame=document.createElement("iframe");
-      frame.src=provider.url;frame.title=(provider.label||"DDPR embed")+" player";
-      frame.allow="autoplay; fullscreen; picture-in-picture; encrypted-media";
-      frame.allowFullscreen=true;
-      const tools=document.createElement("div");tools.className="fx-embed-tools";
-      const label=document.createElement("span");label.className="fx-embed-label";label.textContent=`Embed ${embedIndex+1}/${embedProviders.length}: ${provider.label||provider.key}`;
-      const prev=document.createElement("button");prev.type="button";prev.textContent="Previous";prev.disabled=embedProviders.length<2;
-      const next=document.createElement("button");next.type="button";next.textContent="Next embed";next.disabled=embedProviders.length<2;
-      const exit=document.createElement("button");exit.type="button";exit.textContent="Close embeds";
-      prev.onclick=()=>showEmbedProvider(embedIndex-1);next.onclick=()=>showEmbedProvider(embedIndex+1);
-      exit.onclick=()=>{embedMode=false;p.classList.remove("fx-embed-mode");embedStage.hidden=true;embedStage.style.display="none";embedStage.replaceChildren();v.style.display="";pm.style.display="grid";showPlaybackError("Embed fallback closed. Choose a direct source or retry playback.");};
-      tools.append(label,prev,next,exit);embedStage.replaceChildren(frame,tools);
-      embedStage.hidden=false;embedStage.style.display="block";v.style.display="none";p.classList.add("fx-embed-mode");
-      pm.style.display="none";embedMode=true;media={sourceKey:provider.key,source:provider.label,type:"embed",url:provider.url};
-      updateSourceLabel();wake();return true;
-    };
-    const tryEmbedFallback=async(reason)=>{
-      if(embedMode)return;
-      pm.innerHTML='<div class="fx-nosrc"><b>Trying embed providers…</b><span>Direct sources are exhausted. Loading the alternate player list.</span></div>';pm.style.display="grid";
-      try{
-        const params=new URLSearchParams({tmdbId:String(it.id),type:it.type==="tv"?"tv":"movie"});
-        if(it.type==="tv"){params.set("season",String(it.season));params.set("episode",String(it.episode));}
-        const response=await fetch(FX_API_DEFAULT+"/embeds?"+params.toString(),{headers:{Accept:"application/json"}});
-        const data=await response.json();
-        if(!response.ok)throw new Error(data&&data.error||"Could not load embed providers");
-        embedProviders=Array.isArray(data.embeds)?data.embeds.filter(x=>x&&typeof x.url==="string"&&/^https?:\/\//i.test(x.url)):[];
-        if(!embedProviders.length)throw new Error("No embed providers are configured for this title.");
-        showEmbedProvider(0);
-      }catch(error){showPlaybackError((error&&error.message)||reason||"Direct and embed providers could not play this title.");}
-    };
     const tryNextProvider=async(reason)=>{
       if(!p.isConnected||fallbackBusy)return;
       if(media&&media.sourceKey&&!failedSourceKeys.includes(media.sourceKey))failedSourceKeys.push(media.sourceKey);
-      if(failedSourceKeys.length>=MAX_PROVIDER_ATTEMPTS){await tryEmbedFallback(reason||"All direct providers failed.");return;}
+      if(failedSourceKeys.length>=MAX_PROVIDER_ATTEMPTS){showPlaybackError(reason||"All available providers failed.");return;}
       fallbackBusy=true;
       const resumeAt=Number.isFinite(v.currentTime)?v.currentTime:0;
       pm.innerHTML=`<div class="fx-nosrc"><b>Trying another source…</b><span>${failedSourceKeys.length} provider(s) failed. DDPR is checking the next available source.</span></div>`;
@@ -6342,7 +6296,7 @@ function buildFlix(body,node){
           v.addEventListener("loadedmetadata",restore,{once:true});
         }
       }catch(error){
-        if(p.isConnected)await tryEmbedFallback(error&&error.message||reason||"No other direct provider could play this title.");
+        if(p.isConnected)showPlaybackError(error&&error.message||reason||"No other provider could play this title.");
       }finally{fallbackBusy=false;}
     };
     const handleMediaFailure=async(reason,token)=>{
@@ -6377,7 +6331,6 @@ function buildFlix(body,node){
       await tryNextProvider(reason||"The stream failed to load.");
     };
     const startMedia=async(url,isProxy)=>{
-      embedMode=false;p.classList.remove("fx-embed-mode");embedStage.hidden=true;embedStage.style.display="none";embedStage.replaceChildren();v.style.display="";
       const token=++attemptId;
       clearTimeout(waitingTimer);waitingTimer=0;clearTimeout(audioCheckTimer);audioCheckTimer=0;audioErrorCount=0;stallStartTime=0;playbackSuccessReported=false;playbackFailureReported=false;
       currentIsProxy=Boolean(isProxy);
