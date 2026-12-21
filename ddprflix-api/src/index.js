@@ -30,7 +30,7 @@ export default {
     if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: HEADERS });
 
     if (url.pathname === "/" && request.method === "GET") {
-      return json({ name: "DDPRflix API", status: "online", version: "1.3.0" });
+      return json({ name: "DDPRflix API", status: "online", version: "1.4.0" });
     }
     if (url.pathname === "/health" && request.method === "GET") {
       return json({ status: "healthy", service: "ddprflix-api", vylaConfigured: Boolean(normalizeBaseUrl(env.VYLA_WORKER_URL)) });

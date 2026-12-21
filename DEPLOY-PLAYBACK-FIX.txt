@@ -1,0 +1,24 @@
+DDPR playback backend fix
+
+Files changed:
+- vyla-backend/server.js
+- ddprflix-api/src/index.js (Worker version bumped to 1.4.0)
+
+What changed:
+- The Railway resolver tries the requested source first, then the remaining enabled sources.
+- A source that returns only allUrls is now accepted; it no longer has to also return a top-level url.
+- DNS lookup is no longer treated as proof of playability. It caused false negatives for signed/provider URLs and did not test actual media playback.
+- Invalid URL results and source errors are recorded; a source timeout is bounded to 12 seconds.
+- The response identifies which source produced the stream and includes its URL candidates.
+
+Deploy locations:
+- Railway service root directory: /vyla-backend (already configured in the existing Railway service).
+- Cloudflare Worker root directory: ddprflix-api (wrangler.jsonc points to src/index.js).
+
+Important:
+This archive contains the code changes but does not itself deploy them or update GitHub/Cloudflare. After the two changed files are committed and pushed to 3uiv/DDPR, Railway's connected main-branch service should redeploy automatically. The Cloudflare Worker still needs deployment from the ddprflix-api directory using `npx wrangler deploy`.
+
+Verify after deploy:
+- https://vyla-backend-production.up.railway.app/health
+- https://vyla-backend-production.up.railway.app/sources
+- https://ddprflix-api.bootddpr.workers.dev/sources

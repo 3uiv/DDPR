@@ -1,7 +1,6 @@
 import express from 'express';
 import cors from 'cors';
 import VylaSDK from './sdk/src/sdk.js';
-import { lookup } from 'node:dns/promises';
 
 const app = express();
 app.use(cors());
@@ -27,15 +26,22 @@ async function initSDK() {
     }
 }
 
-// Endpoint to resolve a TMDB ID into a stream URL
+// Resolve a title against the requested source first, then automatically fall
+// through the remaining enabled sources. A DNS lookup is deliberately not used
+// as a playback test: provider URLs can require headers, redirects, or signed
+// query strings, and DNS success does not prove that a browser can play them.
+const withTimeout = (promise, ms, label) => new Promise((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error(`${label} timed out after ${ms}ms`)), ms);
+    Promise.resolve(promise).then(
+        value => { clearTimeout(timer); resolve(value); },
+        error => { clearTimeout(timer); reject(error); }
+    );
+});
+
 app.get('/resolve/:type/:id', async (req, res) => {
-    if (!sdk) {
-        return res.status(503).json({ error: 'SDK not ready' });
-    }
+    if (!sdk) return res.status(503).json({ error: 'SDK not ready' });
 
     const { type, id } = req.params;
-    // Season and episode are sent as query parameters by the DDPRflix API.
-    // Accept the older path format too, for compatibility with existing clients.
     let season = req.query.season == null ? null : Number.parseInt(req.query.season, 10);
     let episode = req.query.episode == null ? null : Number.parseInt(req.query.episode, 10);
 
@@ -48,48 +54,79 @@ app.get('/resolve/:type/:id', async (req, res) => {
             episode = Number.parseInt(parts[eIndex + 1], 10);
         }
     }
-
-    try {
-        console.log(`Resolving stream for ${type} ID: ${id}`);
-        
-        // Call the core method
-        const sourceKey = String(req.query.source || DEFAULT_SOURCE).trim();
-        const streams = await sdk.getStream(sourceKey, id, season, episode);
-        
-        if (!streams || !streams.url) {
-            return res.status(404).json({ error: 'No streams found' });
-        }
-
-        // Reject dead provider/CDN hostnames before sending a URL to the browser.
-        // If the source exposes alternate qualities/URLs, choose the first resolvable one.
-        const candidates = Array.isArray(streams.allUrls) && streams.allUrls.length
-            ? streams.allUrls
-            : [streams];
-        let selected = null;
-        for (const candidate of candidates) {
-            if (!candidate?.url) continue;
-            try {
-                const parsed = new URL(candidate.url);
-                if (!['http:', 'https:'].includes(parsed.protocol) || candidate.type === 'dash') continue;
-                await lookup(parsed.hostname);
-                selected = candidate;
-                break;
-            } catch { /* try the next URL from this source */ }
-        }
-        if (!selected) return res.status(502).json({ error: 'This source returned no reachable media host.' });
-
-        res.json({
-            url: selected.url,
-            type: selected.type || streams.type,
-            source: selected.server || streams.server || sourceKey,
-            quality: selected.quality || streams.quality,
-            allUrls: Array.isArray(streams.allUrls) ? streams.allUrls : []
-        });
-
-    } catch (error) {
-        console.error('Error resolving stream:', error);
-        res.status(500).json({ error: 'Failed to resolve stream', details: error.message });
+    if (!['movie', 'series'].includes(type) || !/^\d+$/.test(id)) {
+        return res.status(400).json({ error: 'Invalid media type or TMDB ID.' });
     }
+    if (type === 'series' && (!Number.isInteger(season) || season < 0 || !Number.isInteger(episode) || episode < 1)) {
+        return res.status(400).json({ error: 'Series playback requires valid season and episode numbers.' });
+    }
+
+    const requestedSource = String(req.query.source || '').trim();
+    const enabledSources = sdk.getSources(true);
+    const orderedSources = requestedSource
+        ? [
+            ...enabledSources.filter(source => source.key === requestedSource),
+            ...enabledSources.filter(source => source.key !== requestedSource),
+          ]
+        : [
+            ...enabledSources.filter(source => source.key === DEFAULT_SOURCE),
+            ...enabledSources.filter(source => source.key !== DEFAULT_SOURCE),
+          ];
+
+    const failures = [];
+    console.log(`Resolving ${type} ${id}; preferred source: ${requestedSource || DEFAULT_SOURCE}; candidates: ${orderedSources.length}`);
+
+    for (const source of orderedSources) {
+        try {
+            const streams = await withTimeout(
+                sdk.getStream(source.key, id, season, episode),
+                12000,
+                `Source ${source.key}`
+            );
+            if (!streams || typeof streams !== 'object') {
+                failures.push({ source: source.key, reason: 'No stream returned' });
+                continue;
+            }
+
+            const candidates = [
+                ...(Array.isArray(streams.allUrls) ? streams.allUrls : []),
+                ...(streams.url ? [streams] : []),
+            ];
+            const selected = candidates.find(candidate => {
+                if (typeof candidate?.url !== 'string') return false;
+                try {
+                    const parsed = new URL(candidate.url);
+                    return parsed.protocol === 'http:' || parsed.protocol === 'https:';
+                } catch { return false; }
+            });
+            if (!selected) {
+                failures.push({ source: source.key, reason: 'No valid HTTP media URL returned' });
+                continue;
+            }
+
+            console.log(`Resolved ${type} ${id} using ${source.key}`);
+            return res.json({
+                url: selected.url,
+                type: selected.type || streams.type || 'hls',
+                source: selected.server || streams.server || source.label || source.key,
+                sourceKey: source.key,
+                quality: selected.quality || streams.quality || null,
+                allUrls: candidates,
+            });
+        } catch (error) {
+            const reason = error?.message || 'Unknown source error';
+            failures.push({ source: source.key, reason });
+            console.warn(`Source ${source.key} failed for ${id}: ${reason}`);
+        }
+    }
+
+    console.error(`All ${orderedSources.length} sources failed for ${type} ${id}`);
+    return res.status(502).json({
+        error: 'No source returned a usable stream.',
+        preferredSource: requestedSource || DEFAULT_SOURCE,
+        attempted: failures.length,
+        failures: failures.slice(0, 12),
+    });
 });
 
 const PORT = Number(process.env.PORT) || 3000;
