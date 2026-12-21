@@ -6004,14 +6004,32 @@ function buildFlix(body,node){
       pm.style.display="grid";
     };
     const clearMedia=()=>{
+      // Remove the previous attempt's listener BEFORE clearing the video.
+      // Clearing a failed direct URL can itself emit an error event; leaving
+      // that listener attached caused a false second failure during fallback.
+      if(directErrorHandler){v.removeEventListener("error",directErrorHandler);directErrorHandler=null;}
       if(hls){try{hls.destroy()}catch{}hls=null;}
+      v.pause();
       v.removeAttribute("src");
       try{v.load()}catch{}
     };
     const startMedia=async(url,isProxy)=>{
       clearMedia();
+      if(!p.isConnected)return;
       src=url;
       const isHls=(media.type==="hls")||(/\.m3u8(?:$|[?#])/i.test(url));
+      // Install the error handler before assigning/loading the URL so native
+      // media errors cannot race past the direct-to-proxy fallback.
+      directErrorHandler=()=>{
+        directErrorHandler=null;
+        if(!isProxy&&media.proxyUrl&&!proxyAttempted){
+          proxyAttempted=true;
+          startMedia(media.proxyUrl,true).catch(err=>showPlaybackError(err&&err.message));
+        }else{
+          showPlaybackError(isProxy?"The proxied stream could not be played.":"The browser could not play this stream.");
+        }
+      };
+      v.addEventListener("error",directErrorHandler,{once:true});
       if(isHls){
         if(v.canPlayType("application/vnd.apple.mpegurl")){
           v.src=url;
@@ -6022,21 +6040,16 @@ function buildFlix(body,node){
           hls=new Hls({enableWorker:true, xhrSetup:(xhr)=>{xhr.withCredentials=false;}});
           hls.on(Hls.Events.ERROR,(_,data)=>{
             if(data&&data.fatal){
-              if(!isProxy&&media.proxyUrl&&!proxyAttempted){proxyAttempted=true;startMedia(media.proxyUrl,true).catch(err=>showPlaybackError(err.message));}
-              else showPlaybackError("The stream failed to load. The direct and proxy attempts both failed.");
+              if(!isProxy&&media.proxyUrl&&!proxyAttempted){
+                proxyAttempted=true;
+                startMedia(media.proxyUrl,true).catch(err=>showPlaybackError(err&&err.message));
+              }else showPlaybackError("The stream failed to load. The direct and proxy attempts both failed.");
             }
           });
           hls.loadSource(url);hls.attachMedia(v);
         }
       }else{
         v.src=url;
-      }
-      if(!isProxy){
-        directErrorHandler=()=>{
-          if(media.proxyUrl&&!proxyAttempted){proxyAttempted=true;startMedia(media.proxyUrl,true).catch(err=>showPlaybackError(err.message));}
-          else showPlaybackError("The browser could not play this stream.");
-        };
-        v.addEventListener("error",directErrorHandler,{once:true});
       }
       pm.style.display="none";
       v.play().catch(()=>{});
