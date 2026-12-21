@@ -6016,7 +6016,7 @@ function buildFlix(body,node){
       else if(k==="f"){fs()}
       wake();
     };
-    const close=()=>{clearTimeout(idle);clearTimeout(waitingTimer);document.removeEventListener("keydown",key);try{if(document.fullscreenElement===p)document.exitFullscreen()}catch(e){}try{if(hls){hls.destroy();hls=null}v.pause();v.removeAttribute("src");v.load()}catch(e){}p.remove()};
+    const close=()=>{clearTimeout(idle);clearTimeout(waitingTimer);clearTimeout(audioCheckTimer);document.removeEventListener("keydown",key);try{if(document.fullscreenElement===p)document.exitFullscreen()}catch(e){}try{if(hls){hls.destroy();hls=null}v.pause();v.removeAttribute("src");v.load()}catch(e){}p.remove()};
     q(".fx-back").onclick=close;
     q(".c-pp").onclick=toggle;
     q(".c-bk").onclick=()=>skip(-10);
@@ -6057,7 +6057,7 @@ function buildFlix(body,node){
     const qualitySelect=q(".fx-quality-select"),qualityNote=settingsMenu.querySelector(".fx-quality-note");
     const audioSelect=q(".fx-audio-select"),subtitleSelect=q(".fx-subtitle-select");
     const audioNote=q(".fx-audio-note"),subtitleNote=q(".fx-subtitle-note");
-    let trackChangeGuard=false,waitingTimer=0,playbackSuccessReported=false,playbackFailureReported=false,stallStartTime=0;
+    let trackChangeGuard=false,waitingTimer=0,audioCheckTimer=0,audioErrorCount=0,playbackSuccessReported=false,playbackFailureReported=false,stallStartTime=0;
     const reportProvider=outcome=>{
       if(!media||!media.sourceKey)return;
       if(outcome==="playback-success"){if(playbackSuccessReported)return;playbackSuccessReported=true;}
@@ -6067,7 +6067,7 @@ function buildFlix(body,node){
     const trackLabel=(track,index,kind)=>{
       const lang=track.lang||track.language||"";
       const label=track.name||track.label||"";
-      const codec=track.codec?" · "+track.codec:"";
+      const codec=(track.codec||track.audioCodec)?" · "+(track.codec||track.audioCodec):"";
       return (label||lang||(`${kind} ${index+1}`))+(lang&&label&&!label.toLowerCase().includes(lang.toLowerCase())?" ("+lang+")":"")+codec;
     };
     const refreshTracks=()=>{
@@ -6077,7 +6077,7 @@ function buildFlix(body,node){
       const savedSubs=String(gs("flixSubtitleLanguage","off"));
       let audios=[],subtitles=[];
       if(hls){
-        audios=(hls.audioTracks||[]).map((track,index)=>({index,lang:track.lang||track.language||"",label:track.name||track.lang||("Audio "+(index+1))}));
+        audios=(hls.audioTracks||[]).map((track,index)=>({index,lang:track.lang||track.language||"",label:track.name||track.lang||("Audio "+(index+1)),codec:track.audioCodec||track.codec||"",isDefault:Boolean(track.default),autoselect:Boolean(track.autoselect)}));
         subtitles=(hls.subtitleTracks||[]).map((track,index)=>({index,actualIndex:index,lang:track.lang||track.language||"",label:track.name||track.lang||("Subtitle "+(index+1))}));
       }else{
         try{audios=Array.from(v.audioTracks||[]).map((track,index)=>({index,lang:track.language||"",label:track.label||track.language||("Audio "+(index+1))}))}catch{}
@@ -6085,7 +6085,7 @@ function buildFlix(body,node){
       }
       audioSelect.innerHTML=audios.length?'<option value="-1">Default audio</option>'+audios.map(x=>`<option value="${x.index}">${esc(trackLabel(x,x.index,"Audio"))}</option>`).join(""):'<option value="-1">Audio track unavailable</option>';
       audioSelect.disabled=!audios.length;
-      if(audios.length){let selected=audios.find(x=>savedAudio&&x.lang.toLowerCase()===savedAudio.toLowerCase());if(!selected&&hls&&hls.audioTrack>=0)selected=audios.find(x=>x.index===hls.audioTrack);if(selected){audioSelect.value=String(selected.index);if(savedAudio&&hls&&hls.audioTrack!==selected.index)hls.audioTrack=selected.index;else if(savedAudio&&!hls&&v.audioTracks){for(let i=0;i<v.audioTracks.length;i++)v.audioTracks[i].enabled=i===selected.index}}audioNote.textContent=audios.length>1?audios.length+" audio tracks available.":"One audio track is available."}else audioNote.textContent="This source does not expose selectable audio tracks.";
+      if(audios.length){let selected=audios.find(x=>savedAudio&&x.lang.toLowerCase()===savedAudio.toLowerCase());if(!selected&&hls&&hls.audioTrack>=0)selected=audios.find(x=>x.index===hls.audioTrack);if(!selected&&hls&&hls.audioTrack<0)selected=audios.find(x=>x.isDefault)||audios.find(x=>x.autoselect)||audios[0];if(selected){audioSelect.value=String(selected.index);if(hls&&hls.audioTrack!==selected.index)hls.audioTrack=selected.index;else if(!hls&&v.audioTracks&&(savedAudio||selected.index!==0)){for(let i=0;i<v.audioTracks.length;i++)v.audioTracks[i].enabled=i===selected.index}}const codec=selected.codec?" · "+selected.codec:"";audioNote.textContent="Using "+(selected.lang||selected.label||"available")+codec+" · "+audios.length+" track"+(audios.length===1?"":"s")+" detected."}else{const level=hls&&(hls.levels||[]).find(x=>x.audioCodec);audioNote.textContent=level?"Embedded audio detected · "+level.audioCodec:"No separate audio track exposed; checking decoded audio."}
       subtitleSelect.innerHTML='<option value="-1">Off</option>'+subtitles.map(x=>`<option value="${x.index}">${esc(trackLabel(x,x.index,"Subtitle"))}</option>`).join("");
       subtitleSelect.disabled=!subtitles.length;
       if(subtitles.length){let selected=subtitles.find(x=>savedSubs!=="off"&&x.lang.toLowerCase()===savedSubs.toLowerCase());if(!selected&&hls&&hls.subtitleTrack>=0)selected=subtitles.find(x=>x.index===hls.subtitleTrack);if(selected){subtitleSelect.value=String(selected.index);if(savedSubs!=="off"&&hls&&hls.subtitleTrack!==selected.index)hls.subtitleTrack=selected.index;else if(savedSubs!=="off"&&!hls&&v.textTracks){for(let i=0;i<v.textTracks.length;i++)v.textTracks[i].mode=i===selected.index?"showing":"disabled"}}else if(savedSubs==="off"){subtitleSelect.value="-1";if(hls&&hls.subtitleTrack!==-1)hls.subtitleTrack=-1;else if(!hls&&v.textTracks)for(let i=0;i<v.textTracks.length;i++)v.textTracks[i].mode="disabled"}subtitleNote.textContent=subtitles.length+" subtitle track"+(subtitles.length===1?"":"s")+" available."}else subtitleNote.textContent="This source does not provide selectable subtitles.";
@@ -6103,7 +6103,7 @@ function buildFlix(body,node){
       catch{};
       const tracks=hls?(hls.subtitleTracks||[]):Array.from(v.textTracks||[]);const lang=index<0?"off":(tracks[index]?.lang||tracks[index]?.language||"on");store.set("flixSubtitleLanguage",lang);wake();
     });
-    v.addEventListener("playing",()=>{clearTimeout(waitingTimer);waitingTimer=0;stallStartTime=0;reportProvider("playback-success");});
+    v.addEventListener("playing",()=>{clearTimeout(waitingTimer);waitingTimer=0;stallStartTime=0;clearTimeout(audioCheckTimer);const token=attemptId;const audioCounterAvailable=typeof v.webkitAudioDecodedByteCount==="number";const audioBaseline=audioCounterAvailable?v.webkitAudioDecodedByteCount:0;audioCheckTimer=setTimeout(()=>{audioCheckTimer=0;if(!p.isConnected||token!==attemptId||v.paused||(v.currentTime||0)<5)return;if(audioCounterAvailable&&v.webkitAudioDecodedByteCount<=audioBaseline){audioNote.textContent="Video is playing, but the browser has decoded no audio. Trying another source…";handleMediaFailure("Video started, but no audio data was decoded.",token);return}reportProvider("playback-success")},12000);});
     v.addEventListener("waiting",()=>{if(waitingTimer||!src||v.paused)return;stallStartTime=v.currentTime||0;waitingTimer=setTimeout(()=>{waitingTimer=0;if(!p.isConnected||v.paused)return;if(Math.abs((v.currentTime||0)-stallStartTime)<0.5)handleMediaFailure("Playback stalled for too long.",attemptId)},30000)});
     const setQualityOptions=(levels)=>{
       const unique=[];const seen=new Set();
@@ -6212,6 +6212,7 @@ function buildFlix(body,node){
       pm.style.display="grid";
     };
     const clearMedia=()=>{
+      clearTimeout(audioCheckTimer);audioCheckTimer=0;audioErrorCount=0;
       if(hls){try{hls.destroy()}catch{}hls=null;}
       v.removeAttribute("src");
       try{v.load()}catch{}
@@ -6275,7 +6276,7 @@ function buildFlix(body,node){
     };
     const startMedia=async(url,isProxy)=>{
       const token=++attemptId;
-      clearTimeout(waitingTimer);waitingTimer=0;stallStartTime=0;playbackSuccessReported=false;playbackFailureReported=false;
+      clearTimeout(waitingTimer);waitingTimer=0;clearTimeout(audioCheckTimer);audioCheckTimer=0;audioErrorCount=0;stallStartTime=0;playbackSuccessReported=false;playbackFailureReported=false;
       currentIsProxy=Boolean(isProxy);
       setQualityOptions([]);audioSelect.innerHTML='<option value="-1">Loading audio tracks…</option>';audioSelect.disabled=true;subtitleSelect.innerHTML='<option value="-1">Loading subtitles…</option>';subtitleSelect.disabled=true;
       clearMedia();
@@ -6300,7 +6301,10 @@ function buildFlix(body,node){
             qualityNote.textContent=(hls.autoLevelEnabled?"Auto · ":"")+current+"p";
           });
           hls.on(Hls.Events.ERROR,(_,data)=>{
-            if(data&&data.fatal)handleMediaFailure("The stream failed to load.",token)
+            if(!data)return;
+            const audioFragment=Boolean(data.frag&&data.frag.type==="audio");
+            if(audioFragment){audioErrorCount++;audioNote.textContent="Audio segment error · retrying ("+audioErrorCount+").";if(data.fatal||audioErrorCount>=2){handleMediaFailure("The stream's audio track failed to load.",token);return}}
+            if(data.fatal)handleMediaFailure("The stream failed to load.",token)
           });
           hls.loadSource(url);hls.attachMedia(v);
         }
