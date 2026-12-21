@@ -1406,6 +1406,20 @@ input, textarea, [contenteditable="true"], [style*="cursor:text"] {
 .fx-settings-menu{position:absolute;right:66px;bottom:76px;z-index:8;width:230px;padding:16px;background:rgba(20,20,20,.97);border:1px solid rgba(255,255,255,.14);border-radius:8px;box-shadow:0 8px 28px rgba(0,0,0,.55);backdrop-filter:blur(12px)}
 .fx-settings-menu[hidden]{display:none}.fx-settings-menu h3{margin:0 0 12px;font-size:14px}.fx-settings-menu .fx-sm-label{display:block;margin:12px 0 7px;color:#aaa;font-size:11px;text-transform:uppercase;letter-spacing:.08em}.fx-speed-list{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}.fx-speed-list button{padding:8px 4px!important;border:1px solid #444!important;border-radius:5px;font-size:12px;line-height:1.2!important;background:#292929}.fx-speed-list button.active{border-color:#e50914!important;background:#501318}.fx-settings-menu .fx-source-name{font-size:12px;color:#ddd;overflow-wrap:anywhere}.fx-settings-menu button:hover{background:#444}
 @media(max-width:600px){.fx-settings-menu{right:12px;bottom:76px;width:210px}.fxp-l,.fxp-r{gap:12px}.fxp-t{display:none}}
+.fx-quality-select{width:100%;padding:9px 10px;border:1px solid #484848;border-radius:6px;background:#292929;color:#fff;font:inherit;font-size:12px;outline:none;transition:border-color .18s,background .18s}
+.fx-quality-select:focus,.fx-quality-select:hover{border-color:#e50914;background:#333}
+.fx-quality-select:disabled{opacity:.55;cursor:not-allowed}
+.fx-quality-note{margin-top:6px;color:#888;font-size:10px;line-height:1.4}
+.fx-settings-menu{transform-origin:bottom right;animation:fxmenuin .18s ease both}
+@keyframes fxmenuin{from{opacity:0;transform:translateY(8px) scale(.97)}to{opacity:1;transform:translateY(0) scale(1)}}
+.fx-cb,.fx-back{will-change:opacity}
+.fx-cb button,.fx-back,.fx-sc2,.fx-card,.fx-poster,.fx-tabs button{transition:transform .2s ease,opacity .2s ease,filter .2s ease,background-color .2s ease}
+.fx-sc2:hover{transform:translateY(-4px);filter:brightness(1.08)}
+.fx-sc2 img{transition:transform .35s ease,filter .35s ease}
+.fx-sc2:hover img{transform:scale(1.035);filter:saturate(1.08)}
+.fx-cb button:active{transform:scale(.92)}
+@media(prefers-reduced-motion:reduce){.fx-pl,.fx-settings-menu,.fx-sc2,.fx-sc2 img,.fx-cb button,.fx-back{animation:none!important;transition:none!important}}
+
 
 /* intro (the D) */
 .fx-in{position:absolute;inset:0;z-index:60;background:#000;display:grid;place-items:center;overflow:hidden;cursor:pointer;transition:opacity .5s ease}
@@ -5967,7 +5981,7 @@ function buildFlix(body,node){
       <div class="fx-cb"><div class="fxp-sr"><div class="fx-sk"><i></i><b></b></div><span class="fxp-tm">0:00</span></div>
         <div class="fxp-row"><div class="fxp-l"><button class="c-pp" aria-label="Play">${PLAY}</button><button class="c-bk" aria-label="Back 10 seconds">${I.b10}</button><button class="c-fw" aria-label="Forward 10 seconds">${I.f10}</button><div class="fx-volume-control"><button class="c-vo" aria-label="Mute or unmute" aria-pressed="false">${I.vol}</button><input class="fx-volume-slider" type="range" min="0" max="100" step="1" value="100" aria-label="Volume" title="Volume"></div></div>
           <span class="fxp-t">${esc(it.title)}</span>
-          <div class="fxp-r"><button title="Audio &amp; Subtitles" aria-label="Audio and subtitles">${I.sub}</button><button title="Episodes" aria-label="Episodes">${I.ep}</button><button class="c-settings" title="Settings" aria-label="Settings" aria-expanded="false">${I.gear}</button><button class="c-fs" aria-label="Fullscreen">${I.fsIn}</button></div></div><div class="fx-settings-menu" hidden><h3>Playback settings</h3><span class="fx-sm-label">Playback speed</span><div class="fx-speed-list"><button data-rate="0.5">0.5×</button><button data-rate="0.75">0.75×</button><button data-rate="1" class="active">Normal</button><button data-rate="1.25">1.25×</button><button data-rate="1.5">1.5×</button><button data-rate="2">2×</button></div><span class="fx-sm-label">Current source</span><div class="fx-source-name">Loading source…</div></div></div>`;
+          <div class="fxp-r"><button title="Audio &amp; Subtitles" aria-label="Audio and subtitles">${I.sub}</button><button title="Episodes" aria-label="Episodes">${I.ep}</button><button class="c-settings" title="Settings" aria-label="Settings" aria-expanded="false">${I.gear}</button><button class="c-fs" aria-label="Fullscreen">${I.fsIn}</button></div></div><div class="fx-settings-menu" hidden><h3>Playback settings</h3><span class="fx-sm-label">Playback speed</span><div class="fx-speed-list"><button data-rate="0.5">0.5×</button><button data-rate="0.75">0.75×</button><button data-rate="1" class="active">Normal</button><button data-rate="1.25">1.25×</button><button data-rate="1.5">1.5×</button><button data-rate="2">2×</button></div><span class="fx-sm-label">Video quality</span><select class="fx-quality-select" aria-label="Video quality"><option value="-1">Auto</option></select><div class="fx-quality-note">Quality options depend on the source.</div><span class="fx-sm-label">Current source</span><div class="fx-source-name">Loading source…</div></div></div>`;
     body.appendChild(p);
     const v=p.querySelector("video"),pm=p.querySelector(".fx-pm"),q=s=>p.querySelector(s);
     const sk=q(".fx-sk"),fill=sk.querySelector("i"),dot=sk.querySelector("b"),tm=q(".fxp-tm");
@@ -6008,6 +6022,23 @@ function buildFlix(body,node){
     const settingsButton=q(".c-settings"),settingsMenu=q(".fx-settings-menu");
     const setSettingsOpen=open=>{settingsMenu.hidden=!open;settingsButton.setAttribute("aria-expanded",String(open));wake()};
     settingsButton.onclick=()=>setSettingsOpen(settingsMenu.hidden);
+    const qualitySelect=q(".fx-quality-select"),qualityNote=settingsMenu.querySelector(".fx-quality-note");
+    const setQualityOptions=(levels)=>{
+      const unique=[];const seen=new Set();
+      (levels||[]).forEach((level,index)=>{const h=Number(level&&level.height)||0;if(h&&!seen.has(h)){seen.add(h);unique.push({height:h,index})}});
+      unique.sort((a,b)=>b.height-a.height);
+      qualitySelect.innerHTML='<option value="-1">Auto</option>'+unique.map(x=>`<option value="${x.index}">${x.height}p</option>`).join("");
+      qualitySelect.disabled=!hls||!unique.length;
+      qualityNote.textContent=unique.length?"Choose a resolution or let DDPR select automatically.":"This source does not expose manual quality levels; playback uses Auto.";
+    };
+    qualitySelect.addEventListener("change",()=>{
+      if(!hls)return;
+      const level=Number(qualitySelect.value);
+      hls.currentLevel=Number.isFinite(level)?level:-1;
+      qualityNote.textContent=level===-1?"Automatic quality selection is on.":"Switching to "+(hls.levels[level]?.height||"selected")+"p…";
+      wake();
+    });
+    setQualityOptions([]);
     settingsMenu.addEventListener("click",e=>{
       const choice=e.target.closest("button[data-rate]");if(!choice)return;
       const rate=Number(choice.dataset.rate);if(!Number.isFinite(rate))return;
@@ -6083,6 +6114,7 @@ function buildFlix(body,node){
     const startMedia=async(url,isProxy)=>{
       const token=++attemptId;
       currentIsProxy=Boolean(isProxy);
+      setQualityOptions([]);
       clearMedia();
       src=url;
       const isHls=(media.type==="hls")||(/\.m3u8(?:$|[?#])/i.test(url));
@@ -6094,6 +6126,15 @@ function buildFlix(body,node){
           if(!p.isConnected||token!==attemptId)return;
           if(!Hls.isSupported())throw new Error("HLS playback is not supported in this browser");
           hls=new Hls({enableWorker:true,xhrSetup:(xhr)=>{xhr.withCredentials=false;}});
+          hls.on(Hls.Events.MANIFEST_PARSED,()=>{
+            if(!p.isConnected)return;
+            setQualityOptions(hls?hls.levels:[]);
+          });
+          hls.on(Hls.Events.LEVEL_SWITCHED,(_,data)=>{
+            if(!hls||!hls.levels||!hls.levels[data.level])return;
+            const current=hls.levels[data.level].height;
+            qualityNote.textContent=(hls.autoLevelEnabled?"Auto · ":"")+current+"p";
+          });
           hls.on(Hls.Events.ERROR,(_,data)=>{
             if(data&&data.fatal)handleMediaFailure("The stream failed to load.",token);
           });
