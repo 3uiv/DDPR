@@ -88,7 +88,7 @@ export default {
       upstream = await fetch(target.toString(), {
         method: "GET",
         headers: { Accept: "application/json" },
-        signal: AbortSignal.timeout(25000),
+        signal: AbortSignal.timeout(30000),
       });
     } catch (error) {
       return json({ error: "Could not reach Vyla backend", details: error?.message || "Network request failed", backend: base }, 503);

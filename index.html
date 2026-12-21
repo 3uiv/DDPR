@@ -5746,7 +5746,7 @@ async function flixGetSource(item, sourceKey){
   if(item.season!=null)params.append("season",String(item.season));
   if(item.episode!=null)params.append("episode",String(item.episode));
 
-  const response=await fetch(FX_API_DEFAULT+"/playback?"+params.toString(),{signal:AbortSignal.timeout(9000)});
+  const response=await fetch(FX_API_DEFAULT+"/playback?"+params.toString(),{signal:AbortSignal.timeout(30000)});
   let data;
   try{data=await response.json()}catch(e){throw new Error("Playback API returned an invalid response")}
   if(!response.ok)throw new Error(data&&data.error||"Playback API HTTP "+response.status);
@@ -6025,10 +6025,13 @@ function buildFlix(body,node){
       if(!p.isConnected)return;
       stopCurrent();src=null;attempted.clear();pm.style.display="grid";
       const candidates=sourceKey?[sourceKey,...sourceList.map(x=>x.key).filter(k=>k!==sourceKey)]:[defaultSource,...sourceList.map(x=>x.key).filter(k=>k!==defaultSource)];
-      for(const key of [...new Set(candidates)]){
+      const uniqueCandidates=[...new Set(candidates)];
+      for(let index=0;index<uniqueCandidates.length;index++){
+        const key=uniqueCandidates[index];
         if(!p.isConnected)return;
         attempted.add(key);currentSource=key;
-        pm.innerHTML='<div class="fx-sp"></div><div class="fx-nosrc"><b>'+(key===sourceKey&&manual?"Switching server…":"Checking "+esc((sourceList.find(x=>x.key===key)||{}).label||key)+"…")+'</b><span>Testing whether this server returns playable media.</span></div>';
+        const label=(sourceList.find(x=>x.key===key)||{}).label||key;
+        pm.innerHTML='<div class="fx-sp"></div><div class="fx-nosrc"><b>'+(key===sourceKey&&manual?"Switching server…":"Testing "+esc(label)+"…")+'</b><span>Checking server '+(index+1)+' of '+uniqueCandidates.length+'. DDPR will skip it if it fails to return media the player can open.</span></div>';
         try{
           const result=await flixGetSource(it,key);const media=typeof result==="string"?{url:result}:result;
           if(!media||!media.url)throw new Error("No stream returned");
@@ -6046,7 +6049,7 @@ function buildFlix(body,node){
           pm.remove();return;
         }catch(e){stopCurrent();const frame=p.querySelector("iframe.fx-v");if(frame)frame.remove();v.style.display="block";q(".fx-cb").style.display="";}
       }
-      src=null;pm.innerHTML='<div class="fx-nosrc"><b>No compatible server found</b><span>DDPR tested the available servers, but none returned media the player could open. Try again later or choose another title.</span><button class="fx-retry" style="margin-top:16px;padding:10px 16px;border:1px solid #666;border-radius:6px;background:#242424;color:#fff;cursor:pointer">Retry servers</button></div>';
+      src=null;pm.innerHTML='<div class="fx-nosrc"><b>No compatible server found</b><span>DDPR tested '+attempted.size+' available server(s), but none returned media the player could open. Try again later or choose another title.</span><button class="fx-retry" style="margin-top:16px;padding:10px 16px;border:1px solid #666;border-radius:6px;background:#242424;color:#fff;cursor:pointer">Retry servers</button></div>';
       const retry=q(".fx-retry");if(retry)retry.onclick=()=>startPlayback(sourceKey,manual);
     }
     loadSourceList().then(()=>startPlayback(defaultSource,false));
