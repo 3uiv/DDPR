@@ -86,7 +86,14 @@ async function proxyFetch(request, env) {
     const value = upstream.headers.get(name);
     if (value) responseHeaders.set(name, value);
   }
-  for (const [k,v] of Object.entries(HEADERS)) responseHeaders.set(k, v);
+  // Preserve the upstream media Content-Type (video/mp2t, video/mp4,
+  // audio/aac, etc.). Applying HEADERS here used to overwrite every media
+  // segment's type with application/json, which can make HLS playback fail.
+  responseHeaders.set("Access-Control-Allow-Origin", "*");
+  responseHeaders.set("Access-Control-Allow-Methods", "GET, HEAD, OPTIONS");
+  responseHeaders.set("Access-Control-Allow-Headers", "Content-Type, Range, If-Range");
+  responseHeaders.set("Access-Control-Expose-Headers", "Accept-Ranges, Content-Length, Content-Range, X-DDPR-Proxy-Status");
+  responseHeaders.set("X-DDPR-Proxy-Status", String(upstream.status));
 
   if (isPlaylist && upstream.ok && request.method !== "HEAD") {
     let playlist = await upstream.text();
