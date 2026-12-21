@@ -1394,8 +1394,18 @@ input, textarea, [contenteditable="true"], [style*="cursor:text"] {
 .fxp-tm{font-size:12px;font-weight:700;min-width:42px;text-align:right}
 .fxp-row{position:relative;display:flex;align-items:center;justify-content:space-between;margin-top:6px}
 .fxp-l,.fxp-r{display:flex;align-items:center;gap:18px}
+.fx-volume-control{display:flex;align-items:center;gap:0;position:relative;height:36px}
+.fx-volume-control .c-vo{display:grid;place-items:center;flex:none;z-index:1}
+.fx-volume-slider{width:0;max-width:0;opacity:0;margin-left:0;pointer-events:none;appearance:none;-webkit-appearance:none;height:4px;border-radius:4px;background:linear-gradient(to right,#e50914 0%,#e50914 var(--volume-level,100%),rgba(255,255,255,.35) var(--volume-level,100%),rgba(255,255,255,.35) 100%);outline:none;transition:width .18s ease,max-width .18s ease,opacity .15s ease,margin-left .18s ease;cursor:pointer}
+.fx-volume-control:hover .fx-volume-slider,.fx-volume-control:focus-within .fx-volume-slider{width:88px;max-width:88px;opacity:1;margin-left:10px;pointer-events:auto}
+.fx-volume-slider::-webkit-slider-thumb{-webkit-appearance:none;width:12px;height:12px;border-radius:50%;background:#fff;box-shadow:0 1px 4px #0008}
+.fx-volume-slider::-moz-range-thumb{width:12px;height:12px;border:0;border-radius:50%;background:#fff;box-shadow:0 1px 4px #0008}
+.fx-volume-slider:focus-visible{outline:2px solid #fff;outline-offset:5px}
 .fxp-l .c-pp svg{width:34px;height:34px}
 .fxp-t{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);max-width:34%;font-size:12px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;pointer-events:none}
+.fx-settings-menu{position:absolute;right:66px;bottom:76px;z-index:8;width:230px;padding:16px;background:rgba(20,20,20,.97);border:1px solid rgba(255,255,255,.14);border-radius:8px;box-shadow:0 8px 28px rgba(0,0,0,.55);backdrop-filter:blur(12px)}
+.fx-settings-menu[hidden]{display:none}.fx-settings-menu h3{margin:0 0 12px;font-size:14px}.fx-settings-menu .fx-sm-label{display:block;margin:12px 0 7px;color:#aaa;font-size:11px;text-transform:uppercase;letter-spacing:.08em}.fx-speed-list{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}.fx-speed-list button{padding:8px 4px!important;border:1px solid #444!important;border-radius:5px;font-size:12px;line-height:1.2!important;background:#292929}.fx-speed-list button.active{border-color:#e50914!important;background:#501318}.fx-settings-menu .fx-source-name{font-size:12px;color:#ddd;overflow-wrap:anywhere}.fx-settings-menu button:hover{background:#444}
+@media(max-width:600px){.fx-settings-menu{right:12px;bottom:76px;width:210px}.fxp-l,.fxp-r{gap:12px}.fxp-t{display:none}}
 
 /* intro (the D) */
 .fx-in{position:absolute;inset:0;z-index:60;background:#000;display:grid;place-items:center;overflow:hidden;cursor:pointer;transition:opacity .5s ease}
@@ -5955,9 +5965,9 @@ function buildFlix(body,node){
     p.innerHTML=`<video class="fx-v" playsinline></video><button class="fx-back" aria-label="Back">${I.back}</button>
       <div class="fx-pm"><div class="fx-sp"></div></div>
       <div class="fx-cb"><div class="fxp-sr"><div class="fx-sk"><i></i><b></b></div><span class="fxp-tm">0:00</span></div>
-        <div class="fxp-row"><div class="fxp-l"><button class="c-pp" aria-label="Play">${PLAY}</button><button class="c-bk" aria-label="Back 10 seconds">${I.b10}</button><button class="c-fw" aria-label="Forward 10 seconds">${I.f10}</button><button class="c-vo" aria-label="Volume">${I.vol}</button></div>
+        <div class="fxp-row"><div class="fxp-l"><button class="c-pp" aria-label="Play">${PLAY}</button><button class="c-bk" aria-label="Back 10 seconds">${I.b10}</button><button class="c-fw" aria-label="Forward 10 seconds">${I.f10}</button><div class="fx-volume-control"><button class="c-vo" aria-label="Mute or unmute" aria-pressed="false">${I.vol}</button><input class="fx-volume-slider" type="range" min="0" max="100" step="1" value="100" aria-label="Volume" title="Volume"></div></div>
           <span class="fxp-t">${esc(it.title)}</span>
-          <div class="fxp-r"><button title="Audio &amp; Subtitles" aria-label="Audio and subtitles">${I.sub}</button><button title="Episodes" aria-label="Episodes">${I.ep}</button><button title="Settings" aria-label="Settings">${I.gear}</button><button class="c-fs" aria-label="Fullscreen">${I.fsIn}</button></div></div></div>`;
+          <div class="fxp-r"><button title="Audio &amp; Subtitles" aria-label="Audio and subtitles">${I.sub}</button><button title="Episodes" aria-label="Episodes">${I.ep}</button><button class="c-settings" title="Settings" aria-label="Settings" aria-expanded="false">${I.gear}</button><button class="c-fs" aria-label="Fullscreen">${I.fsIn}</button></div></div><div class="fx-settings-menu" hidden><h3>Playback settings</h3><span class="fx-sm-label">Playback speed</span><div class="fx-speed-list"><button data-rate="0.5">0.5×</button><button data-rate="0.75">0.75×</button><button data-rate="1" class="active">Normal</button><button data-rate="1.25">1.25×</button><button data-rate="1.5">1.5×</button><button data-rate="2">2×</button></div><span class="fx-sm-label">Current source</span><div class="fx-source-name">Loading source…</div></div></div>`;
     body.appendChild(p);
     const v=p.querySelector("video"),pm=p.querySelector(".fx-pm"),q=s=>p.querySelector(s);
     const sk=q(".fx-sk"),fill=sk.querySelector("i"),dot=sk.querySelector("b"),tm=q(".fxp-tm");
@@ -5982,8 +5992,31 @@ function buildFlix(body,node){
     q(".c-pp").onclick=toggle;
     q(".c-bk").onclick=()=>skip(-10);
     q(".c-fw").onclick=()=>skip(10);
-    q(".c-vo").onclick=()=>{v.muted=!v.muted;q(".c-vo").innerHTML=v.muted?I.mute:I.vol};
+    const volumeButton=q(".c-vo"),volumeSlider=q(".fx-volume-slider");
+    const paintPlayerVolume=()=>{
+      const level=Math.round((v.muted?0:v.volume)*100);
+      volumeSlider.value=String(level);
+      volumeSlider.style.setProperty("--volume-level",level+"%");
+      volumeButton.innerHTML=(v.muted||level===0)?I.mute:I.vol;
+      volumeButton.setAttribute("aria-pressed",String(v.muted||level===0));
+      volumeButton.title=(v.muted||level===0)?"Unmute":"Mute";
+    };
+    volumeButton.onclick=()=>{v.muted=!v.muted;paintPlayerVolume()};
+    volumeSlider.addEventListener("input",()=>{v.volume=Number(volumeSlider.value)/100;if(v.volume>0)v.muted=false;paintPlayerVolume();wake()});
+    paintPlayerVolume();
     q(".c-fs").onclick=fs;
+    const settingsButton=q(".c-settings"),settingsMenu=q(".fx-settings-menu");
+    const setSettingsOpen=open=>{settingsMenu.hidden=!open;settingsButton.setAttribute("aria-expanded",String(open));wake()};
+    settingsButton.onclick=()=>setSettingsOpen(settingsMenu.hidden);
+    settingsMenu.addEventListener("click",e=>{
+      const choice=e.target.closest("button[data-rate]");if(!choice)return;
+      const rate=Number(choice.dataset.rate);if(!Number.isFinite(rate))return;
+      v.playbackRate=rate;
+      settingsMenu.querySelectorAll("button[data-rate]").forEach(b=>b.classList.toggle("active",b===choice));
+    });
+    p.addEventListener("click",e=>{if(!settingsMenu.hidden&&!e.target.closest(".fx-settings-menu")&&!e.target.closest(".c-settings"))setSettingsOpen(false)});
+    const updateSourceLabel=()=>{const label=settingsMenu.querySelector(".fx-source-name");if(label)label.textContent=(media&&(media.sourceKey||media.provider||media.source))?String(media.sourceKey||media.provider||media.source):"Automatic source";};
+    updateSourceLabel();
     p.addEventListener("fullscreenchange",()=>{q(".c-fs").innerHTML=document.fullscreenElement===p?I.fsOut:I.fsIn});
     v.addEventListener("click",toggle);
     v.addEventListener("play",()=>{q(".c-pp").innerHTML=I.pause;wake()});
@@ -6027,6 +6060,7 @@ function buildFlix(body,node){
         const nextMedia=typeof next==="string"?{url:next}:next;
         if(!nextMedia||typeof nextMedia.url!=="string"||!nextMedia.url.trim())throw new Error("No additional provider returned a stream");
         media=nextMedia;
+        updateSourceLabel();
         proxyAttempted=false;
         await startMedia(media.url.trim(),false);
         if(resumeAt>0){
