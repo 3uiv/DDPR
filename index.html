@@ -1414,13 +1414,19 @@ input, textarea, [contenteditable="true"], [style*="cursor:text"] {
 .fx-server-menu[hidden]{display:none}.fx-server-menu h3{margin:0 0 5px;font-size:14px}.fx-server-menu .fx-server-help{margin:0 0 10px;color:#999;font-size:10px;line-height:1.4}.fx-server-menu button{display:flex;width:100%;align-items:center;justify-content:space-between;gap:8px;padding:9px 10px!important;border:1px solid transparent!important;border-radius:6px;text-align:left;font-size:12px;line-height:1.25!important;background:transparent;color:#eee}.fx-server-menu button:hover{background:#303030}.fx-server-menu button.active{border-color:#e50914!important;background:#501318}.fx-server-menu button:disabled{opacity:.55;cursor:wait}.fx-server-menu .fx-server-state{color:#aaa;font-size:10px}.fx-server-menu .fx-server-state.active{color:#ff777d}
 .fx-settings-menu{transform-origin:bottom right;animation:fxmenuin .18s ease both}
 @keyframes fxmenuin{from{opacity:0;transform:translateY(8px) scale(.97)}to{opacity:1;transform:translateY(0) scale(1)}}
+.fx-server-menu button,.fx-settings-menu button,.fx-cb button,.fx-tabs button,.fx-ic{transition:background-color .2s ease,border-color .2s ease,color .2s ease,transform .2s cubic-bezier(.2,.8,.2,1),opacity .2s ease,filter .2s ease}
+.fx-server-menu button:active,.fx-settings-menu button:active,.fx-ic:active{transform:scale(.97)}
+.fx-server-menu button.active{box-shadow:inset 3px 0 0 #e50914}
+.fx-settings-menu,.fx-server-menu{box-shadow:0 12px 36px rgba(0,0,0,.58);backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px)}
+.fx-pl .fx-nosrc{animation:fxstatusin .22s ease both}
+@keyframes fxstatusin{from{opacity:0;transform:translateY(5px)}to{opacity:1;transform:translateY(0)}}
 .fx-cb,.fx-back{will-change:opacity}
 .fx-cb button,.fx-back,.fx-sc2,.fx-card,.fx-poster,.fx-tabs button{transition:transform .2s ease,opacity .2s ease,filter .2s ease,background-color .2s ease}
 .fx-sc2:hover{transform:translateY(-4px);filter:brightness(1.08)}
 .fx-sc2 img{transition:transform .35s ease,filter .35s ease}
 .fx-sc2:hover img{transform:scale(1.035);filter:saturate(1.08)}
 .fx-cb button:active{transform:scale(.92)}
-@media(prefers-reduced-motion:reduce){.fx-pl,.fx-settings-menu,.fx-sc2,.fx-sc2 img,.fx-cb button,.fx-back{animation:none!important;transition:none!important}}
+@media(prefers-reduced-motion:reduce){.fx-pl,.fx-settings-menu,.fx-server-menu,.fx-sc2,.fx-sc2 img,.fx-cb button,.fx-back,.fx-server-menu button,.fx-settings-menu button,.fx-tabs button,.fx-ic{animation:none!important;transition:none!important}}
 
 
 /* intro (the D) */
@@ -6064,23 +6070,35 @@ function buildFlix(body,node){
       settingsMenu.querySelectorAll("button[data-rate]").forEach(b=>b.classList.toggle("active",b===choice));
     });
     const switchSource=async preferredKey=>{
-      if(fallbackBusy)return;
+      if(fallbackBusy||manualSwitch)return;
       const resumeAt=Number.isFinite(v.currentTime)?v.currentTime:0;
-      const previous=media;
+      const wasPlaying=!v.paused&&!v.ended;
+      const previous={media, url:src, isProxy:currentIsProxy, proxyAttempted};
       serverList.querySelectorAll("button").forEach(b=>b.disabled=true);
       serverList.insertAdjacentHTML("afterbegin",'<div class="fx-server-state">Switching source…</div>');
-      pm.innerHTML='<div class="fx-nosrc"><b>Switching server…</b><span>Finding a stream from the selected provider.</span></div>';pm.style.display="grid";
       try{
-        const next=await flixGetSource(it,[],preferredKey);
+        const next=await flixGetSource(it,failedSourceKeys,preferredKey);
         if(!p.isConnected)return;
         const nextMedia=typeof next==="string"?{url:next}:next;
         if(!nextMedia||typeof nextMedia.url!=="string"||!nextMedia.url.trim())throw new Error("The selected source did not return a playable stream.");
-        media=nextMedia;failedSourceKeys=[];proxyAttempted=false;renderServerList();updateSourceLabel();
-        await startMedia(media.url.trim(),false);
+        media=nextMedia;
+        manualSourceMode=Boolean(preferredKey);
+        proxyAttempted=false;
+        const selectedKey=String(nextMedia.sourceKey||nextMedia.provider||preferredKey||"");
+        manualSwitch={sourceKey:selectedKey,previous,resumeAt,wasPlaying,token:0};
+        renderServerList();updateSourceLabel();
+        const startPromise=startMedia(media.url.trim(),false);
+        manualSwitch.token=attemptId;
+        const thisToken=attemptId;
+        v.addEventListener("playing",()=>{if(manualSwitch&&manualSwitch.token===thisToken)manualSwitch=null;},{once:true});
+        await startPromise;
         if(resumeAt>0){const restore=()=>{try{v.currentTime=resumeAt}catch{}};v.addEventListener("loadedmetadata",restore,{once:true});}
         setServerMenuOpen(false);
-      }catch(error){media=previous;renderServerList();pm.innerHTML='<div class="fx-nosrc"><b>Could not switch source</b><span>'+esc(error.message||"Try another provider.")+'</span></div>';pm.style.display="grid";}
-      finally{serverList.querySelectorAll("button").forEach(b=>b.disabled=false);}
+      }catch(error){
+        if(preferredKey&&!failedSourceKeys.includes(String(preferredKey)))failedSourceKeys.push(String(preferredKey));
+        if(manualSwitch){const attempt=manualSwitch;await recoverManualSwitch(attempt,error&&error.message||"The selected source could not be played.");}
+        else{renderServerList();serverList.insertAdjacentHTML("afterbegin",'<div class="fx-server-state">'+esc(error.message||"Could not switch source. Your current playback was left unchanged.")+'</div>');}
+      }finally{serverList.querySelectorAll("button").forEach(b=>b.disabled=false);}
     };
     serverMenu.addEventListener("click",e=>{
       if(e.target.closest("button[data-reload-sources]")){loadServerList();return;}
@@ -6108,7 +6126,28 @@ function buildFlix(body,node){
     let fallbackBusy=false;
     let attemptId=0;
     let currentIsProxy=false;
+    let manualSwitch=null;
+    let manualSourceMode=false;
     const MAX_PROVIDER_ATTEMPTS=12;
+    const recoverManualSwitch=async(attempt,message)=>{
+      if(attempt.sourceKey&&!failedSourceKeys.includes(String(attempt.sourceKey)))failedSourceKeys.push(String(attempt.sourceKey));
+      manualSwitch=null;
+      media=attempt.previous.media;
+      proxyAttempted=attempt.previous.proxyAttempted;
+      currentIsProxy=attempt.previous.isProxy;
+      manualSourceMode=Boolean(attempt.previous.manualSourceMode);
+      renderServerList();updateSourceLabel();
+      if(attempt.previous.url){
+        try{
+          if(attempt.resumeAt>0)v.addEventListener("loadedmetadata",()=>{try{v.currentTime=attempt.resumeAt}catch{}},{once:true});
+          await startMedia(attempt.previous.url,attempt.previous.isProxy);
+          if(!attempt.wasPlaying)v.pause();
+          serverList.insertAdjacentHTML("afterbegin",'<div class="fx-server-state">'+esc(message||"That source failed. Your previous source was restored.")+'</div>');
+        }catch(restoreError){showPlaybackError("The selected source failed, and the previous stream could not be restored.");}
+      }else{
+        showPlaybackError(message||"The selected source failed. Choose another source to continue.");
+      }
+    };
     const showPlaybackError=(message)=>{
       if(!p.isConnected)return;
       pm.innerHTML=`<div class="fx-nosrc"><b>Playback failed</b><span>${esc(message||"No enabled provider could play this title. Try again later.")}</span></div>`;
@@ -6147,6 +6186,27 @@ function buildFlix(body,node){
     };
     const handleMediaFailure=async(reason,token)=>{
       if(token!==attemptId||!p.isConnected||fallbackBusy)return;
+      // A user-selected provider gets a direct/proxy attempt, but must never
+      // kick off a fresh automatic provider sweep when that manual choice fails.
+      if(manualSwitch&&manualSwitch.token===token){
+        if(!currentIsProxy&&media&&media.proxyUrl&&!proxyAttempted){
+          proxyAttempted=true;
+          try{
+            const proxyPromise=startMedia(media.proxyUrl,true);
+            manualSwitch.token=attemptId;
+            const proxyToken=attemptId;
+            v.addEventListener("playing",()=>{if(manualSwitch&&manualSwitch.token===proxyToken)manualSwitch=null;},{once:true});
+            await proxyPromise;
+          }catch(error){await recoverManualSwitch(manualSwitch,error&&error.message||reason);}
+          return;
+        }
+        await recoverManualSwitch(manualSwitch,reason||"That source failed. Your previous source was restored.");
+        return;
+      }
+      if(manualSourceMode){
+        showPlaybackError("Your selected source stopped working. Choose another source or switch back to Automatic.");
+        return;
+      }
       if(!currentIsProxy&&media&&media.proxyUrl&&!proxyAttempted){
         proxyAttempted=true;
         try{await startMedia(media.proxyUrl,true)}catch(error){await tryNextProvider(error.message)}
