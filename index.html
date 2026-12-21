@@ -1405,11 +1405,13 @@ input, textarea, [contenteditable="true"], [style*="cursor:text"] {
 .fxp-t{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);max-width:34%;font-size:12px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;pointer-events:none}
 .fx-settings-menu{position:absolute;right:66px;bottom:76px;z-index:8;width:230px;padding:16px;background:rgba(20,20,20,.97);border:1px solid rgba(255,255,255,.14);border-radius:8px;box-shadow:0 8px 28px rgba(0,0,0,.55);backdrop-filter:blur(12px)}
 .fx-settings-menu[hidden]{display:none}.fx-settings-menu h3{margin:0 0 12px;font-size:14px}.fx-settings-menu .fx-sm-label{display:block;margin:12px 0 7px;color:#aaa;font-size:11px;text-transform:uppercase;letter-spacing:.08em}.fx-speed-list{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}.fx-speed-list button{padding:8px 4px!important;border:1px solid #444!important;border-radius:5px;font-size:12px;line-height:1.2!important;background:#292929}.fx-speed-list button.active{border-color:#e50914!important;background:#501318}.fx-settings-menu .fx-source-name{font-size:12px;color:#ddd;overflow-wrap:anywhere}.fx-settings-menu button:hover{background:#444}
-@media(max-width:600px){.fx-settings-menu{right:12px;bottom:76px;width:210px}.fxp-l,.fxp-r{gap:12px}.fxp-t{display:none}}
+@media(max-width:600px){.fx-settings-menu{right:12px;bottom:76px;width:210px}.fx-server-menu{right:12px;bottom:76px;width:min(250px,calc(100vw - 24px))}.fxp-l,.fxp-r{gap:12px}.fxp-t{display:none}}
 .fx-quality-select{width:100%;padding:9px 10px;border:1px solid #484848;border-radius:6px;background:#292929;color:#fff;font:inherit;font-size:12px;outline:none;transition:border-color .18s,background .18s}
 .fx-quality-select:focus,.fx-quality-select:hover{border-color:#e50914;background:#333}
 .fx-quality-select:disabled{opacity:.55;cursor:not-allowed}
 .fx-quality-note{margin-top:6px;color:#888;font-size:10px;line-height:1.4}
+.fx-server-menu{position:absolute;right:54px;bottom:76px;z-index:9;width:250px;max-height:min(65vh,390px);overflow:auto;padding:14px;background:rgba(20,20,20,.97);border:1px solid rgba(255,255,255,.14);border-radius:9px;box-shadow:0 8px 28px rgba(0,0,0,.55);backdrop-filter:blur(12px);transform-origin:bottom right;animation:fxmenuin .18s ease both}
+.fx-server-menu[hidden]{display:none}.fx-server-menu h3{margin:0 0 5px;font-size:14px}.fx-server-menu .fx-server-help{margin:0 0 10px;color:#999;font-size:10px;line-height:1.4}.fx-server-menu button{display:flex;width:100%;align-items:center;justify-content:space-between;gap:8px;padding:9px 10px!important;border:1px solid transparent!important;border-radius:6px;text-align:left;font-size:12px;line-height:1.25!important;background:transparent;color:#eee}.fx-server-menu button:hover{background:#303030}.fx-server-menu button.active{border-color:#e50914!important;background:#501318}.fx-server-menu button:disabled{opacity:.55;cursor:wait}.fx-server-menu .fx-server-state{color:#aaa;font-size:10px}.fx-server-menu .fx-server-state.active{color:#ff777d}
 .fx-settings-menu{transform-origin:bottom right;animation:fxmenuin .18s ease both}
 @keyframes fxmenuin{from{opacity:0;transform:translateY(8px) scale(.97)}to{opacity:1;transform:translateY(0) scale(1)}}
 .fx-cb,.fx-back{will-change:opacity}
@@ -5759,7 +5761,7 @@ const FX_IMG="https://image.tmdb.org/t/p/";
 /* Playback hook. Return a playable MP4 or HLS URL (or { url, type }) for
    media you have permission to stream. Keep provider-specific discovery outside
    this player. item = { id, type:"movie"|"tv", title, yr, ov, bd, po }. */
-async function flixGetSource(item,excludeSources=[]){
+async function flixGetSource(item,excludeSources=[],preferredSource=""){
   if(!item||item.id==null)throw new Error("Missing TMDB media ID");
   const params=new URLSearchParams({
     tmdbId:String(item.id),
@@ -5768,6 +5770,7 @@ async function flixGetSource(item,excludeSources=[]){
   if(item.season!=null)params.append("season",String(item.season));
   if(item.episode!=null)params.append("episode",String(item.episode));
   if(Array.isArray(excludeSources)&&excludeSources.length)params.append("exclude",excludeSources.join(","));
+  if(preferredSource)params.append("source",String(preferredSource));
 
   const response=await fetch(FX_API_DEFAULT+"/playback?"+params.toString());
   let data;
@@ -5972,6 +5975,7 @@ function buildFlix(body,node){
       sub:SV('<path d="M3 4h18v12H11l-4 4v-4H3z"/><path d="M7 8h10M7 12h6"/>'),
       ep:SV('<rect x="3" y="4" width="18" height="6" rx="2"/><rect x="3" y="14" width="18" height="6" rx="2"/><path d="M7 7h4M7 17h4"/>'),
       gear:SV('<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.6 1.6 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.6 1.6 0 0 0-2.7 1.1V21a2 2 0 1 1-4 0v-.1A1.6 1.6 0 0 0 7.5 19l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1A1.6 1.6 0 0 0 3 13.6H3a2 2 0 1 1 0-4h.1A1.6 1.6 0 0 0 4.7 7l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1A1.6 1.6 0 0 0 10 3V3a2 2 0 1 1 4 0v.1A1.6 1.6 0 0 0 16.6 4.7l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.6 1.6 0 0 0 1.1 2.7H21a2 2 0 1 1 0 4h-.1a1.6 1.6 0 0 0-1.5 1Z"/>'),
+      server:SV('<rect x="3" y="4" width="18" height="6" rx="2"/><rect x="3" y="14" width="18" height="6" rx="2"/><path d="M7 7h.01M7 17h.01M11 7h6M11 17h6"/>'),
       fsIn:SV('<path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/>'),
       fsOut:SV('<path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5"/>')
     };
@@ -5981,7 +5985,7 @@ function buildFlix(body,node){
       <div class="fx-cb"><div class="fxp-sr"><div class="fx-sk"><i></i><b></b></div><span class="fxp-tm">0:00</span></div>
         <div class="fxp-row"><div class="fxp-l"><button class="c-pp" aria-label="Play">${PLAY}</button><button class="c-bk" aria-label="Back 10 seconds">${I.b10}</button><button class="c-fw" aria-label="Forward 10 seconds">${I.f10}</button><div class="fx-volume-control"><button class="c-vo" aria-label="Mute or unmute" aria-pressed="false">${I.vol}</button><input class="fx-volume-slider" type="range" min="0" max="100" step="1" value="100" aria-label="Volume" title="Volume"></div></div>
           <span class="fxp-t">${esc(it.title)}</span>
-          <div class="fxp-r"><button title="Audio &amp; Subtitles" aria-label="Audio and subtitles">${I.sub}</button><button title="Episodes" aria-label="Episodes">${I.ep}</button><button class="c-settings" title="Settings" aria-label="Settings" aria-expanded="false">${I.gear}</button><button class="c-fs" aria-label="Fullscreen">${I.fsIn}</button></div></div><div class="fx-settings-menu" hidden><h3>Playback settings</h3><span class="fx-sm-label">Playback speed</span><div class="fx-speed-list"><button data-rate="0.5">0.5×</button><button data-rate="0.75">0.75×</button><button data-rate="1" class="active">Normal</button><button data-rate="1.25">1.25×</button><button data-rate="1.5">1.5×</button><button data-rate="2">2×</button></div><span class="fx-sm-label">Video quality</span><select class="fx-quality-select" aria-label="Video quality"><option value="-1">Auto</option></select><div class="fx-quality-note">Quality options depend on the source.</div><span class="fx-sm-label">Current source</span><div class="fx-source-name">Loading source…</div></div></div>`;
+          <div class="fxp-r"><button title="Audio &amp; Subtitles" aria-label="Audio and subtitles">${I.sub}</button><button title="Episodes" aria-label="Episodes">${I.ep}</button><button class="c-settings" title="Settings" aria-label="Settings" aria-expanded="false">${I.gear}</button><button class="c-server" title="Switch server" aria-label="Switch server" aria-expanded="false">${I.server}</button><button class="c-fs" aria-label="Fullscreen">${I.fsIn}</button></div></div><div class="fx-server-menu" hidden><h3>Switch server</h3><p class="fx-server-help">Choose a playback provider. If it cannot find this title, DDPR may fall back to another source.</p><div class="fx-server-list"><div class="fx-server-state">Loading available sources…</div></div></div><div class="fx-settings-menu" hidden><h3>Playback settings</h3><span class="fx-sm-label">Playback speed</span><div class="fx-speed-list"><button data-rate="0.5">0.5×</button><button data-rate="0.75">0.75×</button><button data-rate="1" class="active">Normal</button><button data-rate="1.25">1.25×</button><button data-rate="1.5">1.5×</button><button data-rate="2">2×</button></div><span class="fx-sm-label">Video quality</span><select class="fx-quality-select" aria-label="Video quality"><option value="-1">Auto</option></select><div class="fx-quality-note">Quality options depend on the source.</div><span class="fx-sm-label">Current source</span><div class="fx-source-name">Loading source…</div></div></div>`;
     body.appendChild(p);
     const v=p.querySelector("video"),pm=p.querySelector(".fx-pm"),q=s=>p.querySelector(s);
     const sk=q(".fx-sk"),fill=sk.querySelector("i"),dot=sk.querySelector("b"),tm=q(".fxp-tm");
@@ -6020,8 +6024,22 @@ function buildFlix(body,node){
     paintPlayerVolume();
     q(".c-fs").onclick=fs;
     const settingsButton=q(".c-settings"),settingsMenu=q(".fx-settings-menu");
-    const setSettingsOpen=open=>{settingsMenu.hidden=!open;settingsButton.setAttribute("aria-expanded",String(open));wake()};
+    const setSettingsOpen=open=>{settingsMenu.hidden=!open;settingsButton.setAttribute("aria-expanded",String(open));if(open)setServerMenuOpen(false);wake()};
     settingsButton.onclick=()=>setSettingsOpen(settingsMenu.hidden);
+    const serverButton=q(".c-server"),serverMenu=q(".fx-server-menu"),serverList=q(".fx-server-list");
+    const setServerMenuOpen=open=>{serverMenu.hidden=!open;serverButton.setAttribute("aria-expanded",String(open));if(open)setSettingsOpen(false);wake()};
+    serverButton.onclick=()=>setServerMenuOpen(serverMenu.hidden);
+    let availableSources=[];
+    const renderServerList=()=>{
+      if(!availableSources.length){serverList.innerHTML='<div class="fx-server-state">No sources are currently available.</div>';return;}
+      const activeKey=media&&media.sourceKey?String(media.sourceKey):"";
+      serverList.innerHTML='<button type="button" data-source="" class="'+(!activeKey?'active':'')+'"><span>Automatic (recommended)</span><span class="fx-server-state">'+(!activeKey?'Selected':'Auto')+'</span></button>'+availableSources.map(source=>{const key=String(source.key||"");const active=key===activeKey;return '<button type="button" data-source="'+esc(key)+'" class="'+(active?'active':'')+'"><span>'+esc(source.label||key)+'</span><span class="fx-server-state '+(active?'active':'')+'">'+(active?'Selected':'Available')+'</span></button>'}).join("");
+    };
+    const loadServerList=async()=>{
+      serverList.innerHTML='<div class="fx-server-state">Loading available sources…</div>';
+      try{const response=await fetch(FX_API_DEFAULT+"/sources",{headers:{Accept:"application/json"}});const data=await response.json();if(!response.ok)throw new Error(data&&data.error||"Could not load sources");availableSources=Array.isArray(data.sources)?data.sources.filter(x=>x&&x.key):[];renderServerList();}
+      catch(error){serverList.innerHTML='<div class="fx-server-state">'+esc(error.message||"Could not load sources")+'</div><button type="button" data-reload-sources="1">Try again</button>';}
+    };
     const qualitySelect=q(".fx-quality-select"),qualityNote=settingsMenu.querySelector(".fx-quality-note");
     const setQualityOptions=(levels)=>{
       const unique=[];const seen=new Set();
@@ -6045,7 +6063,31 @@ function buildFlix(body,node){
       v.playbackRate=rate;
       settingsMenu.querySelectorAll("button[data-rate]").forEach(b=>b.classList.toggle("active",b===choice));
     });
-    p.addEventListener("click",e=>{if(!settingsMenu.hidden&&!e.target.closest(".fx-settings-menu")&&!e.target.closest(".c-settings"))setSettingsOpen(false)});
+    const switchSource=async preferredKey=>{
+      if(fallbackBusy)return;
+      const resumeAt=Number.isFinite(v.currentTime)?v.currentTime:0;
+      const previous=media;
+      serverList.querySelectorAll("button").forEach(b=>b.disabled=true);
+      serverList.insertAdjacentHTML("afterbegin",'<div class="fx-server-state">Switching source…</div>');
+      pm.innerHTML='<div class="fx-nosrc"><b>Switching server…</b><span>Finding a stream from the selected provider.</span></div>';pm.style.display="grid";
+      try{
+        const next=await flixGetSource(it,[],preferredKey);
+        if(!p.isConnected)return;
+        const nextMedia=typeof next==="string"?{url:next}:next;
+        if(!nextMedia||typeof nextMedia.url!=="string"||!nextMedia.url.trim())throw new Error("The selected source did not return a playable stream.");
+        media=nextMedia;failedSourceKeys=[];proxyAttempted=false;renderServerList();updateSourceLabel();
+        await startMedia(media.url.trim(),false);
+        if(resumeAt>0){const restore=()=>{try{v.currentTime=resumeAt}catch{}};v.addEventListener("loadedmetadata",restore,{once:true});}
+        setServerMenuOpen(false);
+      }catch(error){media=previous;renderServerList();pm.innerHTML='<div class="fx-nosrc"><b>Could not switch source</b><span>'+esc(error.message||"Try another provider.")+'</span></div>';pm.style.display="grid";}
+      finally{serverList.querySelectorAll("button").forEach(b=>b.disabled=false);}
+    };
+    serverMenu.addEventListener("click",e=>{
+      if(e.target.closest("button[data-reload-sources]")){loadServerList();return;}
+      const choice=e.target.closest("button[data-source]");if(choice)switchSource(choice.dataset.source||"");
+    });
+    loadServerList();
+    p.addEventListener("click",e=>{if(!settingsMenu.hidden&&!e.target.closest(".fx-settings-menu")&&!e.target.closest(".c-settings"))setSettingsOpen(false);if(!serverMenu.hidden&&!e.target.closest(".fx-server-menu")&&!e.target.closest(".c-server"))setServerMenuOpen(false)});
     const updateSourceLabel=()=>{const label=settingsMenu.querySelector(".fx-source-name");if(label)label.textContent=(media&&(media.sourceKey||media.provider||media.source))?String(media.sourceKey||media.provider||media.source):"Automatic source";};
     updateSourceLabel();
     p.addEventListener("fullscreenchange",()=>{q(".c-fs").innerHTML=document.fullscreenElement===p?I.fsOut:I.fsIn});
@@ -6092,6 +6134,7 @@ function buildFlix(body,node){
         if(!nextMedia||typeof nextMedia.url!=="string"||!nextMedia.url.trim())throw new Error("No additional provider returned a stream");
         media=nextMedia;
         updateSourceLabel();
+        renderServerList();
         proxyAttempted=false;
         await startMedia(media.url.trim(),false);
         if(resumeAt>0){
@@ -6152,6 +6195,7 @@ function buildFlix(body,node){
     try{
       const result=await flixGetSource(it);
       media=typeof result==="string"?{url:result}:result;
+      renderServerList();
       src=media&&typeof media.url==="string"?media.url.trim():null;
       if(!src)throw new Error("No playback source returned");
       if(!/^https?:\/\//i.test(src))throw new Error("Playback URL must use HTTP or HTTPS");
