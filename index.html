@@ -1646,6 +1646,24 @@ input, textarea, [contenteditable="true"], [style*="cursor:text"] {
 .fx-mb .fx-card:hover{transform:translateY(-3px) scale(1.04)}
 .fx-md{animation:fxfade .3s both}.fx-mb{animation:fxup .4s cubic-bezier(.2,.7,.2,1) backwards}
 
+
+/* Continue Watching — compact vertical posters matching the supplied DDPRflix reference */
+.fx-continue{margin:0 0 18px;padding-top:4px}
+.fx-continue[hidden]{display:none}
+.fx-continue h2{margin:0 3.4% 24px;font-size:clamp(17px,1.6vw,21px);font-weight:700;color:#fff;letter-spacing:-.01em}
+.fx-cw-sc{display:flex;gap:8px;overflow-x:auto;padding:12px 3.4% 12px;scrollbar-width:none}
+.fx-cw-sc::-webkit-scrollbar{display:none}
+.fx-cw-card{position:relative;display:flex;flex-direction:column;flex:none;width:clamp(112px,12vw,158px);padding:0;border:0;background:transparent;color:#fff;text-align:left;cursor:pointer;transition:transform .2s ease}
+.fx-cw-card:hover{transform:translateY(-3px)}
+.fx-cw-art{position:relative;display:block;width:100%;aspect-ratio:2/3;overflow:visible;border-radius:3px;background:#171717}
+.fx-cw-art img{display:block;width:100%;height:100%;object-fit:cover;border-radius:3px}
+.fx-cw-fallback{display:grid;place-items:center;width:100%;height:100%;padding:8px;text-align:center;color:#aaa;font-size:12px}
+.fx-cw-remove{position:absolute;top:6px;right:6px;z-index:2;display:grid;place-items:center;width:26px;height:26px;border-radius:50%;background:rgba(35,35,35,.78);color:#ddd;font:22px/1 Arial,sans-serif;opacity:.9;cursor:pointer}
+.fx-cw-remove:hover{background:rgba(70,70,70,.95);color:#fff}
+.fx-cw-episode{display:block;margin:5px 2px 2px;color:#ddd;font-size:10px;font-weight:600}
+.fx-cw-progress{display:block;height:3px;margin:5px 5px 0;background:#333;overflow:hidden}
+.fx-cw-progress i{display:block;height:100%;background:#e50914}
+
 /* search page */
 .fx-spg{position:relative;padding:92px 3.4% 40px}
 .fx-spg::before{content:"";position:absolute;left:50%;top:0;width:900px;max-width:100%;height:420px;transform:translateX(-50%);background:radial-gradient(closest-side,rgba(229,9,20,.15),transparent);pointer-events:none;animation:fxglow 1.2s ease backwards}
@@ -5822,6 +5840,10 @@ function buildFlix(body,node){
   let list=gs("flixList",[]);if(!Array.isArray(list))list=[];
   const saveList=()=>store.set("flixList",list);
   const key=i=>i.type+i.id, inList=i=>list.some(x=>key(x)===key(i));
+  const progressKey="flixContinue";
+  let continueItems=gs(progressKey,[]);if(!Array.isArray(continueItems))continueItems=[];
+  const progressId=i=>`${i.type}:${i.id}:${i.type==="tv"?(i.season||1)+":"+(i.episode||1):"movie"}`;
+  const saveContinue=()=>store.set(progressKey,continueItems.slice(0,30));
   const PLAY='<svg viewBox="0 0 24 24"><path d="M7 4.5v15l13-7.5z" fill="currentColor"/></svg>';
   const INFO='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M12 11v6"/><circle cx="12" cy="7.6" r=".6" fill="currentColor"/></svg>';
   const PLUS='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M12 5v14M5 12h14"/></svg>';
@@ -5877,6 +5899,24 @@ function buildFlix(body,node){
     c.onclick=()=>openDetail(it);
     return c;
   }
+  function renderContinue(section){
+    if(!section)return;
+    continueItems=continueItems.filter(x=>x&&x.item&&x.item.id&&x.duration>0&&x.position>5&&x.position/x.duration<.95).sort((a,b)=>(b.updated||0)-(a.updated||0));
+    section.hidden=!continueItems.length;
+    if(!continueItems.length){section.innerHTML="";return}
+    section.innerHTML=`<h2>Continue Watching</h2><div class="fx-cw-sc"></div>`;
+    const sc=section.querySelector(".fx-cw-sc");
+    continueItems.forEach((entry,index)=>{
+      const it=entry.item,card=el("button","fx-cw-card");card.type="button";
+      const poster=it.po||it.bd,percent=Math.max(0,Math.min(100,entry.position/entry.duration*100));
+      const episode=it.type==="tv"?`<span class="fx-cw-episode">S${String(it.season||1).padStart(2,"0")}:E${String(it.episode||1).padStart(2,"0")}</span>`:"";
+      card.innerHTML=`<span class="fx-cw-art">${poster?`<img loading="lazy" alt="" src="${FX_IMG}w342${esc(poster)}">`:`<span class="fx-cw-fallback">${esc(it.title)}</span>`}<span class="fx-cw-remove" role="button" tabindex="0" aria-label="Remove ${esc(it.title)}" title="Remove">×</span></span>${episode}<span class="fx-cw-progress"><i style="width:${percent}%"></i></span>`;
+      const remove=card.querySelector(".fx-cw-remove");
+      const removeEntry=e=>{e.stopPropagation();continueItems=continueItems.filter(x=>progressId(x.item)!==progressId(it));saveContinue();renderContinue(section)};
+      remove.addEventListener("click",removeEntry);remove.addEventListener("keydown",e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();removeEntry(e)}});
+      card.onclick=()=>play({...it});sc.appendChild(card);
+    });
+  }
   function fillRow(s,title,arr,top){
     s.innerHTML=`<h2>${esc(title)}${top?'<span class="fx-tb">TOP 10</span>':""}</h2><div class="fx-rw"><button class="fx-ar l">&#8249;</button><div class="fx-sc"></div><button class="fx-ar r">&#8250;</button></div>`;
     const sc=s.querySelector(".fx-sc");
@@ -5913,6 +5953,7 @@ function buildFlix(body,node){
       return;
     }
     const defs=ROWS[t],hh=el("div","fx-hero ph");main.appendChild(hh);
+    const continueSection=el("section","fx-continue");main.appendChild(continueSection);renderContinue(continueSection);
     const secs=defs.map(()=>{const s=el("section","fx-row");main.appendChild(s);return s});
     defs.forEach(async(d,i)=>{
       try{
@@ -6009,6 +6050,18 @@ function buildFlix(body,node){
     const sk=q(".fx-sk"),fill=sk.querySelector("i"),dot=sk.querySelector("b"),tm=q(".fxp-tm");
     let src=null,idle=0,hls=null,media=null;
     let tvSeasons=[],tvSeasonEpisodes=new Map(),tvSelectedSeason=null,episodeSwitchBusy=false;
+    let lastProgressWrite=0;
+    const writeWatchProgress=(force=false)=>{
+      if(!v.duration||!Number.isFinite(v.currentTime)||v.currentTime<5||v.duration<30)return;
+      const now=Date.now();if(!force&&now-lastProgressWrite<5000)return;lastProgressWrite=now;
+      const item={id:it.id,type:it.type,title:it.title,yr:it.yr,po:it.po,bd:it.bd,ov:it.ov,season:it.season,episode:it.episode};
+      const entry={item,position:v.currentTime,duration:v.duration,updated:now};
+      continueItems=[entry,...continueItems.filter(x=>progressId(x.item)!==progressId(item))].slice(0,30);saveContinue();
+    };
+    const restoreWatchProgress=()=>{
+      const saved=continueItems.find(x=>x&&x.item&&progressId(x.item)===progressId(it));
+      if(saved&&saved.position>5&&saved.position<(v.duration||0)-10){try{v.currentTime=saved.position}catch{}}
+    };
     const paint=()=>{const d=v.duration||0,c=v.currentTime||0,pc=d?Math.min(100,c/d*100):0;fill.style.width=pc+"%";dot.style.left=pc+"%";tm.textContent=T(d-c)};
     const wake=()=>{p.classList.remove("idle");clearTimeout(idle);if(src&&!v.paused)idle=setTimeout(()=>p.classList.add("idle"),3000)};
     const toggle=()=>{if(!src)return;v.paused?v.play().catch(()=>{}):v.pause()};
@@ -6024,7 +6077,7 @@ function buildFlix(body,node){
       else if(k==="f"){fs()}
       wake();
     };
-    const close=()=>{clearTimeout(idle);clearTimeout(waitingTimer);clearTimeout(audioCheckTimer);document.removeEventListener("keydown",key);try{if(document.fullscreenElement===p)document.exitFullscreen()}catch(e){}try{if(hls){hls.destroy();hls=null}v.pause();v.removeAttribute("src");v.load();embedStage.replaceChildren()}catch(e){}p.remove()};
+    const close=()=>{writeWatchProgress(true);clearTimeout(idle);clearTimeout(waitingTimer);clearTimeout(audioCheckTimer);document.removeEventListener("keydown",key);try{if(document.fullscreenElement===p)document.exitFullscreen()}catch(e){}try{if(hls){hls.destroy();hls=null}v.pause();v.removeAttribute("src");v.load();embedStage.replaceChildren()}catch(e){}p.remove();renderContinue(root.querySelector(".fx-continue"))};
     q(".fx-back").onclick=close;
     q(".c-pp").onclick=toggle;
     q(".c-bk").onclick=()=>skip(-10);
@@ -6179,6 +6232,9 @@ function buildFlix(body,node){
     v.addEventListener("play",()=>{q(".c-pp").innerHTML=I.pause;wake()});
     v.addEventListener("pause",()=>{q(".c-pp").innerHTML=PLAY;wake()});
     ["timeupdate","durationchange","seeked","loadedmetadata"].forEach(n=>v.addEventListener(n,paint));
+    v.addEventListener("loadedmetadata",restoreWatchProgress);
+    v.addEventListener("timeupdate",()=>writeWatchProgress(false));
+    v.addEventListener("pause",()=>writeWatchProgress(true));
     const seek=e=>{const r=sk.getBoundingClientRect(),f=Math.min(1,Math.max(0,(e.clientX-r.left)/r.width));if(v.duration)v.currentTime=f*v.duration;paint()};
     sk.addEventListener("pointerdown",e=>{
       if(!src)return;sk.setPointerCapture(e.pointerId);seek(e);
@@ -6390,11 +6446,13 @@ function buildFlix(body,node){
       tvSeasons=(details.seasons||[]).filter(season=>Number.isInteger(Number(season.season_number))&&Number(season.episode_count)>0).sort((a,b)=>a.season_number-b.season_number);
       if(!tvSeasons.length)throw new Error("No seasons or episodes are listed for this show.");
       seasonSelect.innerHTML=tvSeasons.map(season=>`<option value="${Number(season.season_number)}">${esc(season.name||("Season "+season.season_number))}</option>`).join("");
-      const initial=tvSeasons.find(season=>season.season_number===1)||tvSeasons.find(season=>season.season_number>0)||tvSeasons[0];
+      const initial=tvSeasons.find(season=>season.season_number===Number(it.season))||tvSeasons.find(season=>season.season_number===1)||tvSeasons.find(season=>season.season_number>0)||tvSeasons[0];
       seasonSelect.value=String(initial.season_number);
       const episodes=await loadTvSeasonEpisodes(Number(initial.season_number));
       if(!episodes.length)throw new Error("The first available season has no playable episodes.");
-      it.season=Number(initial.season_number);it.episode=Number(episodes[0].episode_number);
+      it.season=Number(initial.season_number);
+      it.episode=Number(episodes.find(ep=>Number(ep.episode_number)===Number(it.episode))?.episode_number||episodes[0].episode_number);
+      episodeMenu.querySelector(".fx-episode-select").value=String(it.episode);
       episodeSelectInitial();
       seasonSelect.onchange=async()=>{try{await loadTvSeasonEpisodes(Number(seasonSelect.value))}catch(error){/* status is updated by loader */}};
       episodeMenu.querySelector(".fx-episode-play").onclick=()=>switchEpisode(Number(seasonSelect.value),Number(episodeMenu.querySelector(".fx-episode-select").value));
@@ -6413,7 +6471,7 @@ function buildFlix(body,node){
         if(!p.isConnected)return;
         const nextMedia=typeof next==="string"?{url:next}:next;
         if(!nextMedia||typeof nextMedia.url!=="string"||!nextMedia.url.trim())throw new Error("No playable stream was returned for this episode.");
-        media=nextMedia;it.season=seasonNumber;it.episode=episodeNumber;failedSourceKeys=[];manualSwitch=null;manualSourceMode=Boolean(preferredKey);proxyAttempted=false;
+        writeWatchProgress(true);media=nextMedia;it.season=seasonNumber;it.episode=episodeNumber;failedSourceKeys=[];manualSwitch=null;manualSourceMode=Boolean(preferredKey);proxyAttempted=false;
         await startMedia(nextMedia.url.trim(),false);
         status.textContent=`Now playing · Season ${seasonNumber}, Episode ${episodeNumber}`;
         setEpisodeMenuOpen(false);
