@@ -5,6 +5,7 @@ const ALLOW = new RegExp(
     "trending/(all|movie|tv)/(day|week)" +
     "|(movie|tv)/(popular|top_rated|now_playing|upcoming|on_the_air|airing_today)" +
     "|(movie|tv)/\\d+(/(similar|recommendations|credits|videos))?" +
+    "|tv/\\d+/season/\\d+" +
     "|discover/(movie|tv)" +
     "|search/(multi|movie|tv)" +
     "|genre/(movie|tv)/list" +

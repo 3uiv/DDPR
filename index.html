@@ -1405,11 +1405,13 @@ input, textarea, [contenteditable="true"], [style*="cursor:text"] {
 .fxp-t{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);max-width:34%;font-size:12px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;pointer-events:none}
 .fx-settings-menu{position:absolute;right:66px;bottom:76px;z-index:8;width:230px;padding:16px;background:rgba(20,20,20,.97);border:1px solid rgba(255,255,255,.14);border-radius:8px;box-shadow:0 8px 28px rgba(0,0,0,.55);backdrop-filter:blur(12px)}
 .fx-settings-menu[hidden]{display:none}.fx-settings-menu h3{margin:0 0 12px;font-size:14px}.fx-settings-menu .fx-sm-label{display:block;margin:12px 0 7px;color:#aaa;font-size:11px;text-transform:uppercase;letter-spacing:.08em}.fx-speed-list{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}.fx-speed-list button{padding:8px 4px!important;border:1px solid #444!important;border-radius:5px;font-size:12px;line-height:1.2!important;background:#292929}.fx-speed-list button.active{border-color:#e50914!important;background:#501318}.fx-settings-menu .fx-source-name{font-size:12px;color:#ddd;overflow-wrap:anywhere}.fx-settings-menu button:hover{background:#444}
-@media(max-width:600px){.fx-settings-menu{right:12px;bottom:76px;width:210px}.fx-server-menu{right:12px;bottom:76px;width:min(250px,calc(100vw - 24px))}.fxp-l,.fxp-r{gap:12px}.fxp-t{display:none}}
+@media(max-width:600px){.fx-episode-menu{right:12px;bottom:76px;width:min(260px,calc(100vw - 24px))}.fx-settings-menu{right:12px;bottom:76px;width:210px}.fx-server-menu{right:12px;bottom:76px;width:min(250px,calc(100vw - 24px))}.fxp-l,.fxp-r{gap:12px}.fxp-t{display:none}}
 .fx-quality-select{width:100%;padding:9px 10px;border:1px solid #484848;border-radius:6px;background:#292929;color:#fff;font:inherit;font-size:12px;outline:none;transition:border-color .18s,background .18s}
 .fx-quality-select:focus,.fx-quality-select:hover{border-color:#e50914;background:#333}
 .fx-quality-select:disabled{opacity:.55;cursor:not-allowed}
 .fx-quality-note{margin-top:6px;color:#888;font-size:10px;line-height:1.4}
+.fx-episode-menu{position:absolute;right:160px;bottom:76px;z-index:10;width:260px;padding:14px;background:rgba(20,20,20,.97);border:1px solid rgba(255,255,255,.14);border-radius:9px;box-shadow:0 12px 36px rgba(0,0,0,.58);backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);transform-origin:bottom right;animation:fxmenuin .18s ease both}
+.fx-episode-menu[hidden]{display:none}.fx-episode-menu h3{margin:0 0 12px;font-size:14px}.fx-episode-menu label{display:block;margin:10px 0 6px;color:#aaa;font-size:10px;text-transform:uppercase;letter-spacing:.08em}.fx-episode-menu select{width:100%;padding:9px 10px;border:1px solid #484848;border-radius:6px;background:#292929;color:#fff;font:inherit;font-size:12px;outline:none}.fx-episode-menu select:focus{border-color:#e50914}.fx-episode-menu .fx-episode-play{width:100%;margin-top:12px;padding:10px!important;border:0!important;border-radius:6px;background:#e50914;color:#fff;font-weight:700;font-size:12px}.fx-episode-menu .fx-episode-play:disabled{opacity:.55;cursor:wait}.fx-episode-status{min-height:14px;margin-top:8px;color:#aaa;font-size:10px;line-height:1.4}
 .fx-server-menu{position:absolute;right:54px;bottom:76px;z-index:9;width:250px;max-height:min(65vh,390px);overflow:auto;padding:14px;background:rgba(20,20,20,.97);border:1px solid rgba(255,255,255,.14);border-radius:9px;box-shadow:0 8px 28px rgba(0,0,0,.55);backdrop-filter:blur(12px);transform-origin:bottom right;animation:fxmenuin .18s ease both}
 .fx-server-menu[hidden]{display:none}.fx-server-menu h3{margin:0 0 5px;font-size:14px}.fx-server-menu .fx-server-help{margin:0 0 10px;color:#999;font-size:10px;line-height:1.4}.fx-server-menu button{display:flex;width:100%;align-items:center;justify-content:space-between;gap:8px;padding:9px 10px!important;border:1px solid transparent!important;border-radius:6px;text-align:left;font-size:12px;line-height:1.25!important;background:transparent;color:#eee}.fx-server-menu button:hover{background:#303030}.fx-server-menu button.active{border-color:#e50914!important;background:#501318}.fx-server-menu button:disabled{opacity:.55;cursor:wait}.fx-server-menu .fx-server-state{color:#aaa;font-size:10px}.fx-server-menu .fx-server-state.active{color:#ff777d}
 .fx-settings-menu{transform-origin:bottom right;animation:fxmenuin .18s ease both}
@@ -1426,7 +1428,7 @@ input, textarea, [contenteditable="true"], [style*="cursor:text"] {
 .fx-sc2 img{transition:transform .35s ease,filter .35s ease}
 .fx-sc2:hover img{transform:scale(1.035);filter:saturate(1.08)}
 .fx-cb button:active{transform:scale(.92)}
-@media(prefers-reduced-motion:reduce){.fx-pl,.fx-settings-menu,.fx-server-menu,.fx-sc2,.fx-sc2 img,.fx-cb button,.fx-back,.fx-server-menu button,.fx-settings-menu button,.fx-tabs button,.fx-ic{animation:none!important;transition:none!important}}
+@media(prefers-reduced-motion:reduce){.fx-pl,.fx-settings-menu,.fx-server-menu,.fx-episode-menu,.fx-sc2,.fx-sc2 img,.fx-cb button,.fx-back,.fx-server-menu button,.fx-settings-menu button,.fx-tabs button,.fx-ic{animation:none!important;transition:none!important}}
 
 
 /* intro (the D) */
@@ -5968,6 +5970,7 @@ function buildFlix(body,node){
 
   /* ---------- player (no source connected; hook is flixGetSource above) ---------- */
   async function play(it){
+    const isTv=it.type==="tv";
     const p=el("div","fx-pl");
     const SV=(d,x)=>'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">'+d+(x||"")+'</svg>';
     const TXT='<text x="12" y="15.4" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="8.2" font-weight="700" fill="currentColor" stroke="none">10</text>';
@@ -5979,7 +5982,7 @@ function buildFlix(body,node){
       vol:SV('<path d="M3 9.5v5h4l5 4v-13l-5 4z"/><path d="M15.5 9a4 4 0 0 1 0 6"/><path d="M18.2 6.4a7.6 7.6 0 0 1 0 11.2"/>'),
       mute:SV('<path d="M3 9.5v5h4l5 4v-13l-5 4z"/><path d="m16 9.5 5 5M21 9.5l-5 5"/>'),
       sub:SV('<path d="M3 4h18v12H11l-4 4v-4H3z"/><path d="M7 8h10M7 12h6"/>'),
-      ep:SV('<rect x="3" y="4" width="18" height="6" rx="2"/><rect x="3" y="14" width="18" height="6" rx="2"/><path d="M7 7h4M7 17h4"/>'),
+      ep:SV('<rect x="4" y="4" width="16" height="16" rx="2"/><path d="M8 8h8M8 12h8M8 16h5"/>'),
       gear:SV('<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.6 1.6 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.6 1.6 0 0 0-2.7 1.1V21a2 2 0 1 1-4 0v-.1A1.6 1.6 0 0 0 7.5 19l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1A1.6 1.6 0 0 0 3 13.6H3a2 2 0 1 1 0-4h.1A1.6 1.6 0 0 0 4.7 7l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1A1.6 1.6 0 0 0 10 3V3a2 2 0 1 1 4 0v.1A1.6 1.6 0 0 0 16.6 4.7l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.6 1.6 0 0 0 1.1 2.7H21a2 2 0 1 1 0 4h-.1a1.6 1.6 0 0 0-1.5 1Z"/>'),
       server:SV('<rect x="3" y="4" width="18" height="6" rx="2"/><rect x="3" y="14" width="18" height="6" rx="2"/><path d="M7 7h.01M7 17h.01M11 7h6M11 17h6"/>'),
       fsIn:SV('<path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/>'),
@@ -5991,11 +5994,12 @@ function buildFlix(body,node){
       <div class="fx-cb"><div class="fxp-sr"><div class="fx-sk"><i></i><b></b></div><span class="fxp-tm">0:00</span></div>
         <div class="fxp-row"><div class="fxp-l"><button class="c-pp" aria-label="Play">${PLAY}</button><button class="c-bk" aria-label="Back 10 seconds">${I.b10}</button><button class="c-fw" aria-label="Forward 10 seconds">${I.f10}</button><div class="fx-volume-control"><button class="c-vo" aria-label="Mute or unmute" aria-pressed="false">${I.vol}</button><input class="fx-volume-slider" type="range" min="0" max="100" step="1" value="100" aria-label="Volume" title="Volume"></div></div>
           <span class="fxp-t">${esc(it.title)}</span>
-          <div class="fxp-r"><button class="c-settings" title="Settings" aria-label="Settings" aria-expanded="false">${I.gear}</button><button class="c-server" title="Switch server" aria-label="Switch server" aria-expanded="false">${I.ep}</button><button class="c-fs" aria-label="Fullscreen">${I.fsIn}</button></div></div><div class="fx-server-menu" hidden><h3>Switch server</h3><p class="fx-server-help">Choose a playback provider. If it cannot find this title, DDPR may fall back to another source.</p><div class="fx-server-list"><div class="fx-server-state">Loading available sources…</div></div></div><div class="fx-settings-menu" hidden><h3>Playback settings</h3><span class="fx-sm-label">Playback speed</span><div class="fx-speed-list"><button data-rate="0.5">0.5×</button><button data-rate="0.75">0.75×</button><button data-rate="1" class="active">Normal</button><button data-rate="1.25">1.25×</button><button data-rate="1.5">1.5×</button><button data-rate="2">2×</button></div><span class="fx-sm-label">Video quality</span><select class="fx-quality-select" aria-label="Video quality"><option value="-1">Auto</option></select><div class="fx-quality-note">Quality options depend on the source.</div><span class="fx-sm-label">Current source</span><div class="fx-source-name">Loading source…</div></div></div>`;
+          <div class="fxp-r">${isTv?`<button class="c-episodes" title="Choose season and episode" aria-label="Choose season and episode" aria-expanded="false">${I.ep}</button>`:""}<button class="c-settings" title="Settings" aria-label="Settings" aria-expanded="false">${I.gear}</button><button class="c-server" title="Switch server" aria-label="Switch server" aria-expanded="false">${I.server}</button><button class="c-fs" aria-label="Fullscreen">${I.fsIn}</button></div></div>${isTv?`<div class="fx-episode-menu" hidden><h3>Choose episode</h3><label for="fx-season-select">Season</label><select class="fx-season-select" id="fx-season-select" aria-label="Season"><option>Loading seasons…</option></select><label for="fx-episode-select">Episode</label><select class="fx-episode-select" id="fx-episode-select" aria-label="Episode" disabled><option>Loading episodes…</option></select><button type="button" class="fx-episode-play" disabled>Play episode</button><div class="fx-episode-status" aria-live="polite">Loading show episodes…</div></div>`:""}<div class="fx-server-menu" hidden><h3>Switch server</h3><p class="fx-server-help">Choose a playback provider. If it cannot find this title, DDPR may fall back to another source.</p><div class="fx-server-list"><div class="fx-server-state">Loading available sources…</div></div></div><div class="fx-settings-menu" hidden><h3>Playback settings</h3><span class="fx-sm-label">Playback speed</span><div class="fx-speed-list"><button data-rate="0.5">0.5×</button><button data-rate="0.75">0.75×</button><button data-rate="1" class="active">Normal</button><button data-rate="1.25">1.25×</button><button data-rate="1.5">1.5×</button><button data-rate="2">2×</button></div><span class="fx-sm-label">Video quality</span><select class="fx-quality-select" aria-label="Video quality"><option value="-1">Auto</option></select><div class="fx-quality-note">Quality options depend on the source.</div><span class="fx-sm-label">Current source</span><div class="fx-source-name">Loading source…</div></div></div>`;
     body.appendChild(p);
     const v=p.querySelector("video"),pm=p.querySelector(".fx-pm"),q=s=>p.querySelector(s);
     const sk=q(".fx-sk"),fill=sk.querySelector("i"),dot=sk.querySelector("b"),tm=q(".fxp-tm");
     let src=null,idle=0,hls=null,media=null;
+    let tvSeasons=[],tvSeasonEpisodes=new Map(),tvSelectedSeason=null,episodeSwitchBusy=false;
     const paint=()=>{const d=v.duration||0,c=v.currentTime||0,pc=d?Math.min(100,c/d*100):0;fill.style.width=pc+"%";dot.style.left=pc+"%";tm.textContent=T(d-c)};
     const wake=()=>{p.classList.remove("idle");clearTimeout(idle);if(src&&!v.paused)idle=setTimeout(()=>p.classList.add("idle"),3000)};
     const toggle=()=>{if(!src)return;v.paused?v.play().catch(()=>{}):v.pause()};
@@ -6030,10 +6034,13 @@ function buildFlix(body,node){
     paintPlayerVolume();
     q(".c-fs").onclick=fs;
     const settingsButton=q(".c-settings"),settingsMenu=q(".fx-settings-menu");
-    const setSettingsOpen=open=>{settingsMenu.hidden=!open;settingsButton.setAttribute("aria-expanded",String(open));if(open)setServerMenuOpen(false);wake()};
+    const setSettingsOpen=open=>{settingsMenu.hidden=!open;settingsButton.setAttribute("aria-expanded",String(open));if(open){setServerMenuOpen(false);if(isTv)setEpisodeMenuOpen(false)}wake()};
     settingsButton.onclick=()=>setSettingsOpen(settingsMenu.hidden);
     const serverButton=q(".c-server"),serverMenu=q(".fx-server-menu"),serverList=q(".fx-server-list");
-    const setServerMenuOpen=open=>{serverMenu.hidden=!open;serverButton.setAttribute("aria-expanded",String(open));if(open)setSettingsOpen(false);wake()};
+    const episodeButton=isTv?q(".c-episodes"):null,episodeMenu=isTv?q(".fx-episode-menu"):null;
+    const setEpisodeMenuOpen=open=>{if(!isTv)return;episodeMenu.hidden=!open;episodeButton.setAttribute("aria-expanded",String(open));if(open){setSettingsOpen(false);setServerMenuOpen(false)}wake()};
+    if(isTv)episodeButton.onclick=()=>setEpisodeMenuOpen(episodeMenu.hidden);
+    const setServerMenuOpen=open=>{serverMenu.hidden=!open;serverButton.setAttribute("aria-expanded",String(open));if(open){setSettingsOpen(false);if(isTv)setEpisodeMenuOpen(false)}wake()};
     serverButton.onclick=()=>setServerMenuOpen(serverMenu.hidden);
     let availableSources=[];
     const renderServerList=()=>{
@@ -6105,7 +6112,7 @@ function buildFlix(body,node){
       const choice=e.target.closest("button[data-source]");if(choice)switchSource(choice.dataset.source||"");
     });
     loadServerList();
-    p.addEventListener("click",e=>{if(!settingsMenu.hidden&&!e.target.closest(".fx-settings-menu")&&!e.target.closest(".c-settings"))setSettingsOpen(false);if(!serverMenu.hidden&&!e.target.closest(".fx-server-menu")&&!e.target.closest(".c-server"))setServerMenuOpen(false)});
+    p.addEventListener("click",e=>{if(!settingsMenu.hidden&&!e.target.closest(".fx-settings-menu")&&!e.target.closest(".c-settings"))setSettingsOpen(false);if(!serverMenu.hidden&&!e.target.closest(".fx-server-menu")&&!e.target.closest(".c-server"))setServerMenuOpen(false);if(isTv&&!episodeMenu.hidden&&!e.target.closest(".fx-episode-menu")&&!e.target.closest(".c-episodes"))setEpisodeMenuOpen(false)});
     const updateSourceLabel=()=>{const label=settingsMenu.querySelector(".fx-source-name");if(label)label.textContent=(media&&(media.sourceKey||media.provider||media.source))?String(media.sourceKey||media.provider||media.source):"Automatic source";};
     updateSourceLabel();
     p.addEventListener("fullscreenchange",()=>{q(".c-fs").innerHTML=document.fullscreenElement===p?I.fsOut:I.fsIn});
@@ -6252,6 +6259,61 @@ function buildFlix(body,node){
       v.play().catch(()=>{});
       paint();
     };
+    const loadTvSeasonEpisodes=async seasonNumber=>{
+      const status=episodeMenu.querySelector(".fx-episode-status"),seasonSelect=episodeMenu.querySelector(".fx-season-select"),episodeSelect=episodeMenu.querySelector(".fx-episode-select"),playButton=episodeMenu.querySelector(".fx-episode-play");
+      status.textContent="Loading episodes…";episodeSelect.disabled=true;playButton.disabled=true;
+      try{
+        let seasonData=tvSeasonEpisodes.get(seasonNumber);
+        if(!seasonData){seasonData=await api(`/tv/${it.id}/season/${seasonNumber}`);tvSeasonEpisodes.set(seasonNumber,seasonData)}
+        const episodes=(seasonData.episodes||[]).filter(ep=>Number.isInteger(Number(ep.episode_number))&&Number(ep.episode_number)>0).sort((a,b)=>a.episode_number-b.episode_number);
+        episodeSelect.innerHTML=episodes.length?episodes.map(ep=>`<option value="${Number(ep.episode_number)}">Episode ${Number(ep.episode_number)}${ep.name?" · "+esc(ep.name):""}</option>`).join(""):'<option value="">No episodes available</option>';
+        episodeSelect.disabled=!episodes.length;playButton.disabled=!episodes.length;tvSelectedSeason=seasonNumber;
+        status.textContent=episodes.length?`${episodes.length} episode${episodes.length===1?"":"s"} available`:"No episodes listed for this season.";
+        return episodes;
+      }catch(error){episodeSelect.innerHTML='<option value="">Could not load episodes</option>';episodeSelect.disabled=true;playButton.disabled=true;status.textContent="Could not load this season. Try another season.";throw error}
+    };
+    const prepareTvPlayback=async()=>{
+      const status=episodeMenu.querySelector(".fx-episode-status"),seasonSelect=episodeMenu.querySelector(".fx-season-select");
+      status.textContent="Loading show details…";
+      const details=await api(`/tv/${it.id}`);
+      tvSeasons=(details.seasons||[]).filter(season=>Number.isInteger(Number(season.season_number))&&Number(season.episode_count)>0).sort((a,b)=>a.season_number-b.season_number);
+      if(!tvSeasons.length)throw new Error("No seasons or episodes are listed for this show.");
+      seasonSelect.innerHTML=tvSeasons.map(season=>`<option value="${Number(season.season_number)}">${esc(season.name||("Season "+season.season_number))}</option>`).join("");
+      const initial=tvSeasons.find(season=>season.season_number===1)||tvSeasons.find(season=>season.season_number>0)||tvSeasons[0];
+      seasonSelect.value=String(initial.season_number);
+      const episodes=await loadTvSeasonEpisodes(Number(initial.season_number));
+      if(!episodes.length)throw new Error("The first available season has no playable episodes.");
+      it.season=Number(initial.season_number);it.episode=Number(episodes[0].episode_number);
+      episodeSelectInitial();
+      seasonSelect.onchange=async()=>{try{await loadTvSeasonEpisodes(Number(seasonSelect.value))}catch(error){/* status is updated by loader */}};
+      episodeMenu.querySelector(".fx-episode-play").onclick=()=>switchEpisode(Number(seasonSelect.value),Number(episodeMenu.querySelector(".fx-episode-select").value));
+      return true;
+    };
+    const episodeSelectInitial=()=>{const status=episodeMenu.querySelector(".fx-episode-status");status.textContent=`Ready · Season ${it.season}, Episode ${it.episode}`};
+    const switchEpisode=async(seasonNumber,episodeNumber)=>{
+      if(episodeSwitchBusy||fallbackBusy||manualSwitch||!Number.isInteger(seasonNumber)||seasonNumber<0||!Number.isInteger(episodeNumber)||episodeNumber<1)return;
+      episodeSwitchBusy=true;
+      const playButton=episodeMenu.querySelector(".fx-episode-play"),status=episodeMenu.querySelector(".fx-episode-status");
+      const previous={media,src,isProxy:currentIsProxy,proxyAttempted,manualSourceMode,season:it.season,episode:it.episode,failedSourceKeys:[...failedSourceKeys]};
+      const preferredKey=manualSourceMode&&media&&media.sourceKey?String(media.sourceKey):"";
+      playButton.disabled=true;status.textContent=`Loading S${seasonNumber} · E${episodeNumber}…`;
+      try{
+        const next=await flixGetSource({...it,season:seasonNumber,episode:episodeNumber},[],preferredKey);
+        if(!p.isConnected)return;
+        const nextMedia=typeof next==="string"?{url:next}:next;
+        if(!nextMedia||typeof nextMedia.url!=="string"||!nextMedia.url.trim())throw new Error("No playable stream was returned for this episode.");
+        media=nextMedia;it.season=seasonNumber;it.episode=episodeNumber;failedSourceKeys=[];manualSwitch=null;manualSourceMode=Boolean(preferredKey);proxyAttempted=false;
+        await startMedia(nextMedia.url.trim(),false);
+        status.textContent=`Now playing · Season ${seasonNumber}, Episode ${episodeNumber}`;
+        setEpisodeMenuOpen(false);
+      }catch(error){
+        if(media&&media!==previous.media){media=previous.media;proxyAttempted=previous.proxyAttempted;manualSourceMode=previous.manualSourceMode;currentIsProxy=previous.isProxy;src=previous.src;it.season=previous.season;it.episode=previous.episode;failedSourceKeys=previous.failedSourceKeys;if(previous.src){try{await startMedia(previous.src,previous.isProxy)}catch(restoreError){showPlaybackError("The episode could not be loaded and the previous stream could not be restored.")}}}
+        status.textContent=error&&error.message||"Could not switch episode. Your current playback was kept.";
+      }finally{episodeSwitchBusy=false;const episodeSelect=episodeMenu.querySelector(".fx-episode-select");playButton.disabled=episodeSelect.disabled||!episodeSelect.value;}
+    };
+    if(isTv){
+      try{await prepareTvPlayback()}catch(error){showPlaybackError(error&&error.message||"Could not load this show's episode list.");return;}
+    }
     try{
       const result=await flixGetSource(it);
       media=typeof result==="string"?{url:result}:result;
