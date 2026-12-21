@@ -5735,7 +5735,7 @@ const FX_IMG="https://image.tmdb.org/t/p/";
 /* Playback hook. Return a playable MP4 or HLS URL (or { url, type }) for
    media you have permission to stream. Keep provider-specific discovery outside
    this player. item = { id, type:"movie"|"tv", title, yr, ov, bd, po }. */
-async function flixGetSource(item){
+async function flixGetSource(item,excludeSources=[]){
   if(!item||item.id==null)throw new Error("Missing TMDB media ID");
   const params=new URLSearchParams({
     tmdbId:String(item.id),
@@ -5743,6 +5743,7 @@ async function flixGetSource(item){
   });
   if(item.season!=null)params.append("season",String(item.season));
   if(item.episode!=null)params.append("episode",String(item.episode));
+  if(Array.isArray(excludeSources)&&excludeSources.length)params.append("exclude",excludeSources.join(","));
 
   const response=await fetch(FX_API_DEFAULT+"/playback?"+params.toString());
   let data;
@@ -5997,60 +5998,78 @@ function buildFlix(body,node){
     p.addEventListener("mousemove",wake);p.addEventListener("pointerdown",wake);
     document.addEventListener("keydown",key);
     let proxyAttempted=false;
-    let directErrorHandler=null;
+    let failedSourceKeys=[];
+    let fallbackBusy=false;
+    let attemptId=0;
+    let currentIsProxy=false;
+    const MAX_PROVIDER_ATTEMPTS=12;
     const showPlaybackError=(message)=>{
       if(!p.isConnected)return;
-      pm.innerHTML=`<div class="fx-nosrc"><b>Playback failed</b><span>${esc(message||"This source could not be played directly or through the proxy. Try another source.")}</span></div>`;
+      pm.innerHTML=`<div class="fx-nosrc"><b>Playback failed</b><span>${esc(message||"No enabled provider could play this title. Try again later.")}</span></div>`;
       pm.style.display="grid";
     };
     const clearMedia=()=>{
-      // Remove the previous attempt's listener BEFORE clearing the video.
-      // Clearing a failed direct URL can itself emit an error event; leaving
-      // that listener attached caused a false second failure during fallback.
-      if(directErrorHandler){v.removeEventListener("error",directErrorHandler);directErrorHandler=null;}
       if(hls){try{hls.destroy()}catch{}hls=null;}
-      v.pause();
       v.removeAttribute("src");
       try{v.load()}catch{}
     };
+    const tryNextProvider=async(reason)=>{
+      if(!p.isConnected||fallbackBusy)return;
+      if(media&&media.sourceKey&&!failedSourceKeys.includes(media.sourceKey))failedSourceKeys.push(media.sourceKey);
+      if(failedSourceKeys.length>=MAX_PROVIDER_ATTEMPTS){showPlaybackError(reason||"All available providers failed.");return;}
+      fallbackBusy=true;
+      const resumeAt=Number.isFinite(v.currentTime)?v.currentTime:0;
+      pm.innerHTML=`<div class="fx-nosrc"><b>Trying another source…</b><span>${failedSourceKeys.length} provider(s) failed. DDPR is checking the next available source.</span></div>`;
+      pm.style.display="grid";
+      try{
+        const next=await flixGetSource(it,failedSourceKeys);
+        if(!p.isConnected)return;
+        const nextMedia=typeof next==="string"?{url:next}:next;
+        if(!nextMedia||typeof nextMedia.url!=="string"||!nextMedia.url.trim())throw new Error("No additional provider returned a stream");
+        media=nextMedia;
+        proxyAttempted=false;
+        await startMedia(media.url.trim(),false);
+        if(resumeAt>0){
+          const restore=()=>{try{v.currentTime=resumeAt}catch{}};
+          v.addEventListener("loadedmetadata",restore,{once:true});
+        }
+      }catch(error){
+        if(p.isConnected)showPlaybackError(error&&error.message||reason||"No other provider could play this title.");
+      }finally{fallbackBusy=false;}
+    };
+    const handleMediaFailure=async(reason,token)=>{
+      if(token!==attemptId||!p.isConnected||fallbackBusy)return;
+      if(!currentIsProxy&&media&&media.proxyUrl&&!proxyAttempted){
+        proxyAttempted=true;
+        try{await startMedia(media.proxyUrl,true)}catch(error){await tryNextProvider(error.message)}
+        return;
+      }
+      await tryNextProvider(reason||"The stream failed to load.");
+    };
     const startMedia=async(url,isProxy)=>{
+      const token=++attemptId;
+      currentIsProxy=Boolean(isProxy);
       clearMedia();
-      if(!p.isConnected)return;
       src=url;
       const isHls=(media.type==="hls")||(/\.m3u8(?:$|[?#])/i.test(url));
-      // Install the error handler before assigning/loading the URL so native
-      // media errors cannot race past the direct-to-proxy fallback.
-      directErrorHandler=()=>{
-        directErrorHandler=null;
-        if(!isProxy&&media.proxyUrl&&!proxyAttempted){
-          proxyAttempted=true;
-          startMedia(media.proxyUrl,true).catch(err=>showPlaybackError(err&&err.message));
-        }else{
-          showPlaybackError(isProxy?"The proxied stream could not be played.":"The browser could not play this stream.");
-        }
-      };
-      v.addEventListener("error",directErrorHandler,{once:true});
       if(isHls){
         if(v.canPlayType("application/vnd.apple.mpegurl")){
           v.src=url;
         }else{
           const Hls=await fxLoadHlsLibrary();
-          if(!p.isConnected)return;
+          if(!p.isConnected||token!==attemptId)return;
           if(!Hls.isSupported())throw new Error("HLS playback is not supported in this browser");
-          hls=new Hls({enableWorker:true, xhrSetup:(xhr)=>{xhr.withCredentials=false;}});
+          hls=new Hls({enableWorker:true,xhrSetup:(xhr)=>{xhr.withCredentials=false;}});
           hls.on(Hls.Events.ERROR,(_,data)=>{
-            if(data&&data.fatal){
-              if(!isProxy&&media.proxyUrl&&!proxyAttempted){
-                proxyAttempted=true;
-                startMedia(media.proxyUrl,true).catch(err=>showPlaybackError(err&&err.message));
-              }else showPlaybackError("The stream failed to load. The direct and proxy attempts both failed.");
-            }
+            if(data&&data.fatal)handleMediaFailure("The stream failed to load.",token);
           });
           hls.loadSource(url);hls.attachMedia(v);
         }
       }else{
         v.src=url;
       }
+      const mediaError=()=>handleMediaFailure("The browser could not play this stream.",token);
+      v.addEventListener("error",mediaError,{once:true});
       pm.style.display="none";
       v.play().catch(()=>{});
       paint();

@@ -62,19 +62,21 @@ app.get('/resolve/:type/:id', async (req, res) => {
     }
 
     const requestedSource = String(req.query.source || '').trim();
+    const excludedSources = new Set(String(req.query.exclude || '').split(',').map(key => key.trim()).filter(Boolean));
     const enabledSources = sdk.getSources(true);
+    const availableSources = enabledSources.filter(source => !excludedSources.has(source.key));
     const orderedSources = requestedSource
         ? [
-            ...enabledSources.filter(source => source.key === requestedSource),
-            ...enabledSources.filter(source => source.key !== requestedSource),
+            ...availableSources.filter(source => source.key === requestedSource),
+            ...availableSources.filter(source => source.key !== requestedSource),
           ]
         : [
-            ...enabledSources.filter(source => source.key === DEFAULT_SOURCE),
-            ...enabledSources.filter(source => source.key !== DEFAULT_SOURCE),
+            ...availableSources.filter(source => source.key === DEFAULT_SOURCE),
+            ...availableSources.filter(source => source.key !== DEFAULT_SOURCE),
           ];
 
     const failures = [];
-    console.log(`Resolving ${type} ${id}; preferred source: ${requestedSource || DEFAULT_SOURCE}; candidates: ${orderedSources.length}`);
+    console.log(`Resolving ${type} ${id}; preferred source: ${requestedSource || DEFAULT_SOURCE}; excluded: ${[...excludedSources].join(',') || 'none'}; candidates: ${orderedSources.length}`);
 
     for (const source of orderedSources) {
         try {
@@ -110,6 +112,7 @@ app.get('/resolve/:type/:id', async (req, res) => {
                 type: selected.type || streams.type || 'hls',
                 source: selected.server || streams.server || source.label || source.key,
                 sourceKey: source.key,
+                sourcesRemaining: Math.max(0, orderedSources.length - 1),
                 quality: selected.quality || streams.quality || null,
                 allUrls: candidates,
             });
@@ -124,6 +127,7 @@ app.get('/resolve/:type/:id', async (req, res) => {
     return res.status(502).json({
         error: 'No source returned a usable stream.',
         preferredSource: requestedSource || DEFAULT_SOURCE,
+        excludedSources: [...excludedSources],
         attempted: failures.length,
         failures: failures.slice(0, 12),
     });

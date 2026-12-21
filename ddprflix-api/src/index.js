@@ -86,14 +86,7 @@ async function proxyFetch(request, env) {
     const value = upstream.headers.get(name);
     if (value) responseHeaders.set(name, value);
   }
-  // Preserve the upstream media Content-Type (video/mp2t, video/mp4,
-  // audio/aac, etc.). Applying HEADERS here used to overwrite every media
-  // segment's type with application/json, which can make HLS playback fail.
-  responseHeaders.set("Access-Control-Allow-Origin", "*");
-  responseHeaders.set("Access-Control-Allow-Methods", "GET, HEAD, OPTIONS");
-  responseHeaders.set("Access-Control-Allow-Headers", "Content-Type, Range, If-Range");
-  responseHeaders.set("Access-Control-Expose-Headers", "Accept-Ranges, Content-Length, Content-Range, X-DDPR-Proxy-Status");
-  responseHeaders.set("X-DDPR-Proxy-Status", String(upstream.status));
+  for (const [k,v] of Object.entries(HEADERS)) responseHeaders.set(k, v);
 
   if (isPlaylist && upstream.ok && request.method !== "HEAD") {
     let playlist = await upstream.text();
@@ -161,7 +154,9 @@ export default {
     const resolveType = type === "tv" ? "series" : "movie";
     const target = new URL(`${base}/resolve/${resolveType}/${encodeURIComponent(tmdbId)}`);
     const sourceKey = String(body.source ?? url.searchParams.get("source") ?? "").trim();
+    const excludedSources = String(body.exclude ?? url.searchParams.get("exclude") ?? "").trim();
     if (sourceKey) target.searchParams.set("source", sourceKey);
+    if (excludedSources) target.searchParams.set("exclude", excludedSources);
     if (season !== null) target.searchParams.set("season", String(season));
     if (episode !== null) target.searchParams.set("episode", String(episode));
     let upstream;
@@ -178,6 +173,8 @@ export default {
       proxyUrl,
       type: data.type || "hls",
       server: data.source || data.server || null,
+      sourceKey: data.sourceKey || null,
+      sourcesRemaining: Number.isFinite(data.sourcesRemaining) ? data.sourcesRemaining : null,
       quality: data.quality || null,
       allUrls: Array.isArray(data.allUrls) ? data.allUrls : [],
     } });
