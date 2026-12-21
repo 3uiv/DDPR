@@ -145,6 +145,19 @@ export default {
         return json(await upstream.json(), upstream.status);
       } catch (error) { return json({ error: "Could not reach Vyla diagnostics", details: error?.message || "Network request failed" }, 503); }
     }
+    if (url.pathname === "/embeds" && request.method === "GET") {
+      const base = normalizeBaseUrl(env.VYLA_WORKER_URL);
+      if (!base) return json({ error: "VYLA_WORKER_URL is not configured." }, 503);
+      const target = new URL(`${base}/embeds`);
+      for (const key of ["tmdbId", "type", "season", "episode"]) {
+        const value = url.searchParams.get(key);
+        if (value !== null) target.searchParams.set(key, value);
+      }
+      try {
+        const upstream = await fetch(target.toString(), { headers: { Accept: "application/json" }, signal: AbortSignal.timeout(10000) });
+        return json(await upstream.json(), upstream.status);
+      } catch (error) { return json({ error: "Could not load embed providers", details: error?.message || "Network request failed" }, 503); }
+    }
     if (url.pathname === "/sources" && request.method === "GET") {
       const base = normalizeBaseUrl(env.VYLA_WORKER_URL);
       if (!base) return json({ error: "VYLA_WORKER_URL is not configured." }, 503);

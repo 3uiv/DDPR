@@ -118,6 +118,23 @@ function responseFor(best, orderedSources) {
     };
 }
 
+app.get('/embeds', (req, res) => {
+    if (!sdk) return res.status(503).json({ error: 'SDK not ready' });
+    const type = String(req.query.type || '').trim();
+    const id = String(req.query.tmdbId || '').trim();
+    const season = req.query.season == null ? null : Number.parseInt(req.query.season, 10);
+    const episode = req.query.episode == null ? null : Number.parseInt(req.query.episode, 10);
+    if (!['movie', 'tv'].includes(type) || !/^\d+$/.test(id)) {
+        return res.status(400).json({ error: 'A valid media type and numeric TMDB ID are required.' });
+    }
+    if (type === 'tv' && (!Number.isInteger(season) || season < 0 || !Number.isInteger(episode) || episode < 1)) {
+        return res.status(400).json({ error: 'TV embeds require valid season and episode numbers.' });
+    }
+    const embeds = sdk.getEmbedUrls(id, type === 'tv' ? season : null, type === 'tv' ? episode : null)
+        .sort((a, b) => Number(a.ads) - Number(b.ads));
+    res.set('Cache-Control', 'no-store').json({ embeds });
+});
+
 app.get('/resolve/:type/:id', async (req, res) => {
     if (!sdk) return res.status(503).json({ error: 'SDK not ready' });
 
