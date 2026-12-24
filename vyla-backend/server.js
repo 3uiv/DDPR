@@ -123,8 +123,15 @@ function providerAllowsUrl(source, rawUrl) {
         catch { return false; }
     });
 }
-function proxyUrlFor(sourceKey, target) {
-    return BACKEND_PUBLIC_URL + '/stream/' + encodeURIComponent(sourceKey) + '?url=' + encodeURIComponent(target);
+function proxyUrlFor(sourceKey, target, streamHeaders = {}) {
+    const safeHeaders = {};
+    for (const [key, value] of Object.entries(streamHeaders || {})) {
+        if (typeof value === 'string' && ['referer', 'origin', 'user-agent', 'accept', 'accept-language'].includes(key.toLowerCase())) {
+            safeHeaders[key] = value.slice(0, 1000);
+        }
+    }
+    const encodedHeaders = Buffer.from(JSON.stringify(safeHeaders)).toString('base64url');
+    return BACKEND_PUBLIC_URL + '/stream/' + encodeURIComponent(sourceKey) + '?url=' + encodeURIComponent(target) + (encodedHeaders ? '&h=' + encodeURIComponent(encodedHeaders) : '');
 }
 function rewriteHlsPlaylist(text, baseUrl, sourceKey) {
     const rewrite = value => {
@@ -148,8 +155,13 @@ app.get('/stream/:sourceKey', async (req, res) => {
     if (!source || !providerAllowsUrl(source, target)) return res.status(403).json({ error: 'Stream host is not authorized for this provider.' });
     try {
         const headers = { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/131.0.0.0 Safari/537.36' };
+        let resolvedHeaders = {};
+        try {
+            const raw = String(req.query.h || '');
+            if (raw.length <= 4096) resolvedHeaders = JSON.parse(Buffer.from(raw, 'base64url').toString('utf8')) || {};
+        } catch { resolvedHeaders = {}; }
         const candidateHeaders = source.cdnHeaders?.find(rule => { try { rule.pattern.lastIndex = 0; return rule.pattern.test(target); } catch { return false; } })?.headers || {};
-        for (const [key, value] of Object.entries(candidateHeaders)) {
+        for (const [key, value] of Object.entries({ ...candidateHeaders, ...resolvedHeaders })) {
             if (typeof value === 'string' && !['host', 'content-length'].includes(key.toLowerCase())) headers[key] = value;
         }
         if (req.headers.range) headers.Range = req.headers.range;
