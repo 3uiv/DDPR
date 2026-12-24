@@ -5,8 +5,6 @@ const SECRET_KEY = 'vY7#qL2!mZ9@wK4$';
 
 const HEADERS = {
     'User-Agent': USER_AGENT,
-    Referer: `${BASE_URL}/`,
-    Origin: BASE_URL,
     Accept: 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
     'Accept-Language': 'en-US,en;q=0.9',
 };
@@ -73,6 +71,53 @@ function extractSealedPayload(html) {
     return match ? match[0] : null;
 }
 
+function extractToken(html) {
+    if (!html) return null;
+    const escaped = html.match(/\\"token\\"\s*:\s*\\"([a-z0-9]+\.[A-Za-z0-9_-]{16,})\\"/i);
+    if (escaped?.[1]) return escaped[1];
+    const plain = html.match(/"token"\s*:\s*"([a-z0-9]+\.[A-Za-z0-9_-]{16,})"/i);
+    return plain?.[1] || null;
+}
+
+function buildSourcesUrl(id, isTv, s, e, token, provider = '') {
+    const params = new URLSearchParams({
+        kind: isTv ? 'tv' : 'movie',
+        provider,
+        t: token,
+        tmdb: String(id),
+    });
+    if (isTv) {
+        params.set('s', String(s));
+        params.set('e', String(e));
+    }
+    return `${BASE_URL}/api/sources?${params.toString()}`;
+}
+
+async function fetchSourcesData(url, referer) {
+    const delays = [0, 1500, 3000];
+    for (const delay of delays) {
+        if (delay) await new Promise(r => setTimeout(r, delay));
+        try {
+            const res = await fetch(url, {
+                headers: {
+                    'User-Agent': USER_AGENT,
+                    Accept: '*/*',
+                    Referer: referer,
+                    'Accept-Language': 'en-US,en;q=0.9',
+                },
+                signal: AbortSignal.timeout(10000),
+            });
+            if (res.status === 503) continue;
+            if (!res.ok) return null;
+            const text = (await res.text()).trim();
+            return decryptSealed(text);
+        } catch {
+            return null;
+        }
+    }
+    return null;
+}
+
 function extractMediaFromThumbs(html) {
     if (!html) return null;
     const match = html.match(/https?:\/\/[^"'\\<>\s]+\/media\/([a-zA-Z0-9_-]+)\/thumbs/i);
@@ -136,76 +181,119 @@ function parseQualityNumber(q) {
     return m ? parseInt(m[0], 10) : 0;
 }
 
+async function collectStreamsFromData(data, allUrls, seen) {
+    if (!data || !Array.isArray(data.streams)) return;
+    const serverLabel = data.provider?.label || 'Vidly';
+
+    for (const stream of data.streams) {
+        const streamUrl = stream?.url;
+        if (!streamUrl || typeof streamUrl !== 'string' || !streamUrl.startsWith('http') || isInvalidStreamUrl(streamUrl)) {
+            continue;
+        }
+
+        if (streamUrl.includes('.m3u8')) {
+            const variants = await resolveHlsVariants(streamUrl, PLAYBACK_HEADERS);
+            if (variants && variants.length) {
+                for (const v of variants) {
+                    if (seen.has(v.url) || isInvalidStreamUrl(v.url)) continue;
+                    seen.add(v.url);
+
+                    allUrls.push({
+                        url: v.url,
+                        server: `Vidly - ${serverLabel} (${v.quality})`,
+                        quality: v.quality,
+                        type: 'hls',
+                        headers: PLAYBACK_HEADERS,
+                    });
+                }
+                continue;
+            }
+        }
+
+        if (seen.has(streamUrl) || isInvalidStreamUrl(streamUrl)) continue;
+        seen.add(streamUrl);
+
+        let quality = stream.quality ? String(stream.quality).trim() : 'Auto';
+        if (/^\d+$/i.test(quality)) quality = `${quality}p`;
+
+        const type = stream.type || (streamUrl.includes('.m3u8')
+            ? 'hls'
+            : streamUrl.includes('.mpd')
+                ? 'dash'
+                : 'mp4');
+
+        const labelSuffix = stream.language ? ` (${stream.language})` : '';
+
+        allUrls.push({
+            url: streamUrl,
+            server: `Vidly - ${serverLabel}${labelSuffix}`,
+            quality,
+            type,
+            headers: PLAYBACK_HEADERS,
+        });
+    }
+}
+
 export async function getStream(args) {
     const { id, s, e } = args || {};
     if (!id) return null;
 
     const isTv = s != null && e != null;
     const targetUrl = isTv
-        ? `${BASE_URL}/tv/${id}/${s}/${e}?preview=1`
-        : `${BASE_URL}/movie/${id}?preview=1`;
+        ? `${BASE_URL}/tv/${id}/${s}/${e}`
+        : `${BASE_URL}/movie/${id}`;
 
     try {
         const html = await fetchText(targetUrl, {
             headers: HEADERS,
             signal: AbortSignal.timeout(10000),
         });
+        if (!html) return null;
 
         const allUrls = [];
         const seen = new Set();
 
+        let primaryData = null;
         const sealed = extractSealedPayload(html);
         if (sealed) {
-            const data = decryptSealed(sealed);
-            if (data && Array.isArray(data.streams)) {
-                const serverLabel = data.provider?.label || 'Vidly';
+            primaryData = decryptSealed(sealed);
+        }
 
-                for (const stream of data.streams) {
-                    const streamUrl = stream?.url;
-                    if (!streamUrl || typeof streamUrl !== 'string' || !streamUrl.startsWith('http') || isInvalidStreamUrl(streamUrl)) {
-                        continue;
+        const token = extractToken(html);
+        if (!primaryData && token) {
+            primaryData = await fetchSourcesData(
+                buildSourcesUrl(id, isTv, s, e, token, ''),
+                targetUrl
+            );
+        }
+
+        if (primaryData) {
+            await collectStreamsFromData(primaryData, allUrls, seen);
+
+            if (token && Array.isArray(primaryData.servers) && primaryData.servers.length > 0) {
+                const tried = new Set();
+                if (primaryData.provider?.id) tried.add(primaryData.provider.id);
+                if (Array.isArray(primaryData.failed)) {
+                    for (const f of primaryData.failed) {
+                        if (f?.id) tried.add(f.id);
                     }
+                }
 
-                    if (streamUrl.includes('.m3u8')) {
-                        const variants = await resolveHlsVariants(streamUrl, PLAYBACK_HEADERS);
-                        if (variants && variants.length) {
-                            for (const v of variants) {
-                                if (seen.has(v.url) || isInvalidStreamUrl(v.url)) continue;
-                                seen.add(v.url);
-
-                                allUrls.push({
-                                    url: v.url,
-                                    server: `Vidly - ${serverLabel} (${v.quality})`,
-                                    quality: v.quality,
-                                    type: 'hls',
-                                    headers: PLAYBACK_HEADERS,
-                                });
-                            }
-                            continue;
+                const extraServers = primaryData.servers.filter(srv => srv?.id && !tried.has(srv.id));
+                if (extraServers.length) {
+                    const extraResults = await Promise.allSettled(
+                        extraServers.map(srv =>
+                            fetchSourcesData(
+                                buildSourcesUrl(id, isTv, s, e, token, srv.id),
+                                targetUrl
+                            )
+                        )
+                    );
+                    for (const r of extraResults) {
+                        if (r.status === 'fulfilled' && r.value) {
+                            await collectStreamsFromData(r.value, allUrls, seen);
                         }
                     }
-
-                    if (seen.has(streamUrl) || isInvalidStreamUrl(streamUrl)) continue;
-                    seen.add(streamUrl);
-
-                    let quality = stream.quality ? String(stream.quality).trim() : 'Auto';
-                    if (/^\d+$/i.test(quality)) quality = `${quality}p`;
-
-                    const type = stream.type || (streamUrl.includes('.m3u8')
-                        ? 'hls'
-                        : streamUrl.includes('.mpd')
-                            ? 'dash'
-                            : 'mp4');
-
-                    const labelSuffix = stream.language ? ` (${stream.language})` : '';
-
-                    allUrls.push({
-                        url: streamUrl,
-                        server: `Vidly - ${serverLabel}${labelSuffix}`,
-                        quality,
-                        type,
-                        headers: PLAYBACK_HEADERS,
-                    });
                 }
             }
         }

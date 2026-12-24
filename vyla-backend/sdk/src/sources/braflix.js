@@ -1,20 +1,24 @@
-const BASE_URL = 'https://braflix.dev';
-const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/137.0.0.0 Safari/537.36';
+import { formatStreamResult, USER_AGENT } from '../utils/helpers.js';
 
-const HEADERS = {
-    Origin: BASE_URL,
-    Referer: `${BASE_URL}/`,
-    'User-Agent': UA,
-    Accept: 'application/json, text/plain, */*',
-};
+const BASE_URL = 'https://braflix.dev';
 
 const PLAYBACK_HEADERS = {
+    'User-Agent': USER_AGENT,
     Origin: BASE_URL,
     Referer: `${BASE_URL}/`,
 };
 
+function detectStreamType(file, url) {
+    const playback = String(file?.playback || '').toLowerCase();
+    const mime = String(file?.mime || '').toLowerCase();
+    if (playback === 'hls' || mime.includes('mpegurl') || url.includes('.m3u8')) return 'hls';
+    if (playback === 'dash' || mime.includes('dash') || url.includes('.mpd')) return 'dash';
+    if (playback === 'mp4' || mime.includes('mp4') || url.includes('.mp4')) return 'mp4';
+    return 'hls';
+}
+
 export async function getStream(args) {
-    const { id, s, e } = args || {};
+    const { id, s, e, config } = args || {};
     const idNum = parseInt(id, 10);
     if (!idNum) return null;
 
@@ -26,24 +30,38 @@ export async function getStream(args) {
         ? `/api/play/tv/${idNum}/${targetSeason}/${targetEpisode}`
         : `/api/play/movie/${idNum}`;
 
+    const referer = isTv
+        ? `${BASE_URL}/embed/tv/${idNum}/${targetSeason}/${targetEpisode}`
+        : `${BASE_URL}/embed/movie/${idNum}`;
+
+    const timeoutMs = config?.timeout ? Math.min(config.timeout - 2000, 22000) : 20000;
+
     try {
-        const res = await fetch(`${BASE_URL}${path}`, {
-            headers: HEADERS,
-            signal: AbortSignal.timeout(10000),
+        const res = await fetch(`${BASE_URL}${path}?async=1&wait=1`, {
+            headers: {
+                Origin: BASE_URL,
+                Referer: referer,
+                'User-Agent': USER_AGENT,
+                Accept: 'application/json, text/plain, */*',
+            },
+            signal: AbortSignal.timeout(timeoutMs),
         });
         if (!res.ok) return null;
-        const data = await res.json();
 
-        if (data?.status !== 'ready' || !data.result?.file?.stream) {
-            return null;
-        }
+        const data = await res.json().catch(() => null);
+        if (!data) return null;
+        if (data.status && data.status !== 'ready' && !data.file?.stream) return null;
 
-        const rawStreamPath = data.result.file.stream;
+        const payload = data.result || data;
+        const file = payload?.file;
+        const rawStreamPath = file?.stream || file?.playlist;
+        if (!rawStreamPath || typeof rawStreamPath !== 'string') return null;
+
         const fullStreamUrl = rawStreamPath.startsWith('http')
             ? rawStreamPath
-            : `${BASE_URL}${rawStreamPath}`;
+            : `${BASE_URL}${rawStreamPath.startsWith('/') ? '' : '/'}${rawStreamPath}`;
 
-        const qualityRaw = String(data.result.source?.quality || '1080,720,480');
+        const qualityRaw = payload.source?.quality ? String(payload.source.quality) : '';
         const qualityParts = qualityRaw.split(',').map(q => q.trim()).filter(Boolean);
         const maxQ = qualityParts.reduce((acc, curr) => {
             const num = parseInt(curr, 10);
@@ -51,29 +69,20 @@ export async function getStream(args) {
         }, 0);
 
         const quality = maxQ > 0 ? `${maxQ}p` : 'Auto';
+        const streamType = detectStreamType(file, fullStreamUrl);
         const qualitySummary = qualityParts.length > 0
-            ? qualityParts.map(q => `${q}p`).join('/')
-            : 'DASH';
-
-        const streamType = fullStreamUrl.includes('.mpd')
-            ? 'dash'
-            : fullStreamUrl.includes('.m3u8')
-                ? 'hls'
-                : 'dash';
+            ? qualityParts.map(q => (/^\d+$/.test(q) ? `${q}p` : q)).join('/')
+            : streamType.toUpperCase();
 
         const allUrls = [{
             url: fullStreamUrl,
-            server: `Braflix - DASH (${qualitySummary})`,
+            server: `Braflix - ${streamType.toUpperCase()} (${qualitySummary})`,
             quality,
             type: streamType,
             headers: PLAYBACK_HEADERS,
         }];
 
-        return {
-            url: fullStreamUrl,
-            headers: PLAYBACK_HEADERS,
-            allUrls,
-        };
+        return formatStreamResult(allUrls);
     } catch {
         return null;
     }

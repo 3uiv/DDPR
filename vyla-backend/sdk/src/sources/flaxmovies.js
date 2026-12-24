@@ -14,7 +14,7 @@ export async function getStream(args) {
             if (res?.success && Array.isArray(res.sources)) {
                 for (const item of res.sources) {
                     const streamUrl = item.url || item.original_url;
-                    if (streamUrl) {
+                    if (streamUrl && !streamUrl.includes('themoviebox.uk')) {
                         allUrls.push({
                             url: streamUrl,
                             server: `TheMovieBox - ${item.server || item.provider || 'Server'}`,
@@ -38,7 +38,7 @@ export async function getStream(args) {
             if (res?.success && Array.isArray(res.primarySources)) {
                 for (const item of res.primarySources) {
                     const streamUrl = item.url || item.originalUrl;
-                    if (streamUrl) {
+                    if (streamUrl && !streamUrl.includes('themoviebox.uk')) {
                         allUrls.push({
                             url: streamUrl,
                             server: `CineBros - ${item.name || item.quality || 'Server'}`,
@@ -62,7 +62,7 @@ export async function getStream(args) {
             if (res?.success && Array.isArray(res.primarySources)) {
                 for (const item of res.primarySources) {
                     const streamUrl = item.url || item.originalUrl;
-                    if (streamUrl) {
+                    if (streamUrl && !streamUrl.includes('themoviebox.uk')) {
                         allUrls.push({
                             url: streamUrl,
                             server: `Praxi - ${item.name || item.providerName || 'Server'}`,
@@ -86,7 +86,7 @@ export async function getStream(args) {
             if (Array.isArray(res?.streams)) {
                 for (const item of res.streams) {
                     const streamUrl = item.url || item.raw_url;
-                    if (streamUrl) {
+                    if (streamUrl && !streamUrl.includes('themoviebox.uk')) {
                         allUrls.push({
                             url: streamUrl,
                             server: `FreakyNiki - ${item.server || item.provider || 'Server'}`,

@@ -1,6 +1,64 @@
-import { fetchJson, formatStreamResult, USER_AGENT } from '../utils/helpers.js';
+import { formatStreamResult } from '../utils/helpers.js';
 
 const BASE_URL = 'https://media.tung.download';
+const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/137.0.0.0 Safari/537.36';
+const SESSION_TTL_MS = 6 * 60 * 60 * 1000;
+
+const cookieJar = new Map();
+let sessionAt = 0;
+let sessionPromise = null;
+
+function captureCookies(res) {
+    try {
+        const raw = typeof res.headers.getSetCookie === 'function'
+            ? res.headers.getSetCookie()
+            : (res.headers.get('set-cookie') ? [res.headers.get('set-cookie')] : []);
+        for (const entry of raw) {
+            const pair = String(entry).split(';')[0].trim();
+            const eq = pair.indexOf('=');
+            if (eq > 0) cookieJar.set(pair.slice(0, eq).trim(), pair.slice(eq + 1).trim());
+        }
+    } catch { }
+}
+
+function cookieHeader() {
+    if (!cookieJar.has('tt_js')) cookieJar.set('tt_js', '1');
+    return [...cookieJar.entries()].map(([k, v]) => `${k}=${v}`).join('; ');
+}
+
+async function ensureSession(referer, force = false) {
+    if (!force && cookieJar.has('tt_bp') && Date.now() - sessionAt < SESSION_TTL_MS) {
+        return;
+    }
+    if (!force && sessionPromise) return sessionPromise;
+
+    sessionPromise = (async () => {
+        try {
+            const res = await fetch(`${BASE_URL}/api/pass`, {
+                headers: {
+                    'User-Agent': UA,
+                    Accept: '*/*',
+                    'Accept-Language': 'en-US,en;q=0.9',
+                    Cookie: cookieHeader(),
+                    Referer: referer || `${BASE_URL}/`,
+                    'Sec-Fetch-Dest': 'empty',
+                    'Sec-Fetch-Mode': 'cors',
+                    'Sec-Fetch-Site': 'same-origin',
+                },
+                signal: AbortSignal.timeout(8000),
+            });
+            captureCookies(res);
+            res.body?.cancel().catch(() => { });
+            if (cookieJar.has('tt_bp')) {
+                sessionAt = Date.now();
+            }
+        } catch { }
+    })().finally(() => {
+        sessionPromise = null;
+    });
+
+    return sessionPromise;
+}
 
 function parseQuality(title) {
     const t = String(title || '');
@@ -26,25 +84,53 @@ export async function getStream(args) {
     if (!id) return null;
 
     const isTv = s != null && e != null;
+    const season = isTv ? Number(s) : 0;
+    const episode = isTv ? Number(e) : 0;
     const encId = encodeURIComponent(String(id).trim());
     const streamsUrl = isTv
-        ? `${BASE_URL}/api/streams/tv/${encId}?season=${encodeURIComponent(s)}&episode=${encodeURIComponent(e)}&hevc=1`
-        : `${BASE_URL}/api/streams/movie/${encId}?hevc=1`;
+        ? `${BASE_URL}/api/streams/tv/${encId}?season=${encodeURIComponent(season)}&episode=${encodeURIComponent(episode)}&hevc=1`
+        : `${BASE_URL}/api/streams/movie/${encId}?season=0&episode=0&hevc=1`;
     const referer = isTv
         ? `${BASE_URL}/title/tv/${encId}`
         : `${BASE_URL}/title/movie/${encId}`;
 
+    const buildHeaders = () => ({
+        'User-Agent': UA,
+        Accept: '*/*',
+        'Accept-Language': 'en-US,en;q=0.9',
+        'Content-Type': 'application/json',
+        Cookie: cookieHeader(),
+        Referer: referer,
+        'Sec-Fetch-Dest': 'empty',
+        'Sec-Fetch-Mode': 'cors',
+        'Sec-Fetch-Site': 'same-origin',
+    });
+
     try {
-        const listData = await fetchJson(streamsUrl, {
-            headers: {
-                'User-Agent': USER_AGENT,
-                Accept: 'application/json',
-                Referer: referer,
-            },
+        await ensureSession(referer, false);
+
+        let listRes = await fetch(streamsUrl, {
+            headers: buildHeaders(),
             signal: AbortSignal.timeout(8000),
         });
+        captureCookies(listRes);
 
+        if (listRes.status === 403 || listRes.status === 429) {
+            listRes.body?.cancel().catch(() => { });
+            await ensureSession(referer, true);
+            listRes = await fetch(streamsUrl, {
+                headers: buildHeaders(),
+                signal: AbortSignal.timeout(8000),
+            });
+            captureCookies(listRes);
+        }
+
+        if (!listRes.ok) return null;
+
+        const listData = await listRes.json().catch(() => null);
         const items = Array.isArray(listData?.items) ? listData.items : [];
+        if (!items.length || listData?.not_out) return null;
+
         const byLightest = (a, b) => (a.size || Infinity) - (b.size || Infinity);
         const cachedAll = items
             .filter(x => x && x.cached && x.info_hash && x.magnet)
@@ -67,63 +153,64 @@ export async function getStream(args) {
         }
         if (!picked.length) return null;
 
-        const playbackHeaders = {
-            'User-Agent': USER_AGENT,
-            Referer: `${BASE_URL}/`,
-            Origin: BASE_URL,
-        };
-
-        const resolved = await Promise.allSettled(
-            picked.map(async pick => {
-                const data = await fetchJson(`${BASE_URL}/api/play`, {
-                    method: 'POST',
-                    headers: {
-                        'User-Agent': USER_AGENT,
-                        'Content-Type': 'application/json',
-                        Accept: 'application/json',
-                        Referer: referer,
-                        Origin: BASE_URL,
-                    },
-                    body: JSON.stringify({
-                        info_hash: pick.info_hash,
-                        magnet: pick.magnet,
-                        ...(isTv ? { season: Number(s), episode: Number(e) } : {}),
-                        label: pick.title,
-                    }),
-                    signal: AbortSignal.timeout(10000),
-                });
-
-                if (data?.state !== 'ready' || !data?.url) return null;
-
-                const streamUrl = data.url.startsWith('http')
-                    ? data.url
-                    : `${BASE_URL}${data.url.startsWith('/') ? '' : '/'}${data.url}`;
-                const quality = parseQuality(data.file || pick.title);
-                const type = streamUrl.includes('.m3u8')
-                    ? 'hls'
-                    : streamUrl.includes('.mpd')
-                        ? 'dash'
-                        : streamUrl.includes('.mkv')
-                            ? 'mkv'
-                            : 'mp4';
-
-                return {
-                    url: streamUrl,
-                    server: `TungTube - ${quality}`,
-                    quality,
-                    type,
-                    headers: playbackHeaders,
-                };
-            })
-        );
-
         const allUrls = [];
         const seen = new Set();
 
-        for (const r of resolved) {
-            if (r.status !== 'fulfilled' || !r.value?.url || seen.has(r.value.url)) continue;
-            seen.add(r.value.url);
-            allUrls.push(r.value);
+        for (const pick of picked) {
+            const playRes = await fetch(`${BASE_URL}/api/play`, {
+                method: 'POST',
+                headers: {
+                    ...buildHeaders(),
+                    Origin: BASE_URL,
+                },
+                body: JSON.stringify({
+                    info_hash: pick.info_hash,
+                    magnet: pick.magnet,
+                    season,
+                    episode,
+                    label: pick.title,
+                    direct: true,
+                    tmdb: Number(id) || id,
+                    media: isTv ? 'tv' : 'movie',
+                    hevc: 1,
+                }),
+                signal: AbortSignal.timeout(10000),
+            });
+            captureCookies(playRes);
+
+            if (playRes.status === 403 || playRes.status === 429) break;
+            if (!playRes.ok) continue;
+
+            const data = await playRes.json().catch(() => null);
+            if (data?.state !== 'ready' || !data?.url) continue;
+
+            const streamUrl = data.url.startsWith('http')
+                ? data.url
+                : `${BASE_URL}${data.url.startsWith('/') ? '' : '/'}${data.url}`;
+            if (seen.has(streamUrl)) continue;
+            seen.add(streamUrl);
+
+            const quality = parseQuality(data.file || pick.title);
+            const type = streamUrl.includes('.m3u8')
+                ? 'hls'
+                : streamUrl.includes('.mpd')
+                    ? 'dash'
+                    : streamUrl.includes('.mkv')
+                        ? 'mkv'
+                        : 'mp4';
+
+            allUrls.push({
+                url: streamUrl,
+                server: `TungTube - ${quality}`,
+                quality,
+                type,
+                headers: {
+                    'User-Agent': UA,
+                    Referer: `${BASE_URL}/`,
+                    Origin: BASE_URL,
+                    Cookie: cookieHeader(),
+                },
+            });
         }
 
         if (!allUrls.length) return null;

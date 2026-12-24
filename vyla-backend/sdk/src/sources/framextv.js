@@ -1,198 +1,221 @@
-const FRAMEX_BASE = 'https://api.framextv.tech';
-const STREAMOS_BASE = 'https://api.streamos.top';
+
+const FRAMEX_BASE = 'https://edge1.framextv.app';
 const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/137.0.0.0 Safari/537.36';
 
 const FRAMEX_HEADERS = {
     'User-Agent': UA,
-    Referer: 'https://framextv.cc/',
-    Origin: 'https://framextv.cc',
+    Referer: 'https://framextv.app/',
+    Origin: 'https://framextv.app',
     Accept: 'application/json, text/plain, */*',
     'Accept-Language': 'en-US,en;q=0.9',
 };
 
-const FRAMEX_FALLBACK_BASE = 'https://api.framextv.cc';
-
-const FRAMEX_PROVIDERS = [
-    'royal_champion',
-    'dragon_rider',
-    'super_barbarian',
-    'barbarian_king',
-    'executioner',
-    'giant',
-    'bowler',
-    'velarium',
-    'skeleton_king',
-    'battle_copter',
-];
-
-const STREAMOS_HEADERS = {
-    'User-Agent': UA,
-    Referer: 'https://streamos.top/',
-    Origin: 'https://streamos.top',
-};
-
-const STREAMOS_SERVERS = [
-    'auto',
-    'miami',
-    'boise',
-    'vegas',
-    'reno',
-    'oakland',
-    'seattle',
-    'phoenix',
-    'atlanta',
-    'portland',
-    'austin',
-    'dallas',
-    'tampa',
-    'orlando',
-    'munich',
-    'berlin',
-    'france',
-    'india',
-    'mexico',
-    'delhi',
-];
+const MAX_CONCURRENT = 8;
 
 function parseQualityHeight(quality) {
-    const m = /(\d{3,4})\s*p/i.exec(String(quality || ''));
-    if (m) return parseInt(m[1], 10);
-    if (/4k|uhd/i.test(String(quality || ''))) return 2160;
+    const value = String(quality || '');
+    const match = /(\d{3,4})\s*p/i.exec(value);
+
+    if (match) return parseInt(match[1], 10);
+    if (/4k|uhd/i.test(value)) return 2160;
+
     return 720;
 }
 
 function scoreCandidate(item) {
-    let decodedUrl = item.url;
+    let decodedUrl = item.url || '';
+
     try {
-        decodedUrl = decodeURIComponent(item.url.replace(/%(?![0-9a-f]{2})/gi, '%25'));
+        decodedUrl = decodeURIComponent(decodedUrl);
     } catch { }
-    const text = `${item.server} ${item.quality}`;
-    let s = parseQualityHeight(item.quality);
-    if (/english/i.test(text)) s += 500;
-    if (/hindi|dubbed|\bdub\b/i.test(`${decodedUrl} ${text}`)) s -= 2000;
-    if (item.type !== 'hls') s -= 100;
-    if (/\bVPS\b|Server 2/i.test(item.server)) s -= 300;
-    if (/^StreamOS/i.test(item.server)) s += 50;
-    return s;
+
+    const text = `${item.server || ''} ${item.quality || ''}`;
+    let score = parseQualityHeight(item.quality);
+
+    if (/english/i.test(text)) score += 500;
+    if (/hindi|dubbed|\bdub\b/i.test(`${decodedUrl} ${text}`)) score -= 2000;
+    if (item.type !== 'hls') score -= 100;
+    if (/\bVPS\b|Server 2/i.test(item.server || '')) score -= 300;
+
+    return score;
 }
 
-async function fetchJsonSafe(url, headers, timeoutMs = 8000) {
+async function fetchJsonSafe(url, timeoutMs = 8000) {
     try {
-        const res = await fetch(url, {
-            headers,
+        const response = await fetch(url, {
+            headers: FRAMEX_HEADERS,
             signal: AbortSignal.timeout(timeoutMs),
         });
-        return res.ok ? await res.json() : null;
+
+        if (!response.ok) return null;
+
+        return await response.json();
     } catch {
         return null;
     }
 }
 
-export async function getStream(args) {
-    const { id, s, e } = args || {};
-    const isTv = s != null && e != null;
+function isHoneypotUrl(url) {
+    try {
+        const parsed = new URL(url);
+        return /\/bumper\.m3u8$/i.test(parsed.pathname);
+    } catch {
+        return true;
+    }
+}
 
-    const queryVariations = isTv
-        ? [
-            `type=tv&id=${id}&season=${s}&episode=${e}&s=${s}&e=${e}&codecs=hevc`,
-            `type=tv&id=${id}&season=${s}&episode=${e}&s=${s}&e=${e}`,
-        ]
-        : [
-            `type=movie&id=${id}&codecs=hevc`,
-            `type=movie&id=${id}`,
-        ];
+function buildStreamUrl(provider, id, season, episode, isTv, codecs) {
+    const params = new URLSearchParams();
 
-    const framexUrls = [
-        `${FRAMEX_BASE}/api/stream?${queryVariations[0]}`,
-        `${FRAMEX_FALLBACK_BASE}/api/stream?${queryVariations[1]}`,
-        ...FRAMEX_PROVIDERS.map(p => `${FRAMEX_BASE}/api/stream?${queryVariations[0]}&provider=${p}`),
-        ...FRAMEX_PROVIDERS.slice(0, 4).map(p => `${FRAMEX_BASE}/api/stream?${queryVariations[1]}&provider=${p}`),
+    params.set('type', isTv ? 'tv' : 'movie');
+    params.set('id', String(id));
+
+    if (isTv) {
+        params.set('season', String(season));
+        params.set('episode', String(episode));
+        params.set('s', String(season));
+        params.set('e', String(episode));
+    }
+
+    if (provider) params.set('provider', provider);
+    if (codecs) params.set('codecs', codecs);
+
+    return `${FRAMEX_BASE}/api/stream?${params.toString()}`;
+}
+
+
+async function getProviders() {
+    const data = await fetchJsonSafe(`${FRAMEX_BASE}/api/providers`);
+    const providers = Array.isArray(data) ? data : data?.providers;
+
+    if (!Array.isArray(providers)) return [];
+
+    return providers
+        .filter(provider =>
+            provider &&
+            typeof provider.id === 'string' &&
+            String(provider.status).toLowerCase() === 'available'
+        )
+        .map(provider => provider.id);
+}
+
+async function fetchProviderStream(provider, id, season, episode, isTv) {
+    const urls = [
+        buildStreamUrl(provider, id, season, episode, isTv, 'hevc'),
+        buildStreamUrl(provider, id, season, episode, isTv, null),
     ];
 
-    const streamOsBaseQuery = isTv
-        ? `id=${id}&season=${s}&episode=${e}&kind=tv`
-        : `id=${id}&kind=movie`;
+    for (const url of urls) {
+        const data = await fetchJsonSafe(url);
 
-    const framexPromises = Promise.all(
-        framexUrls.map(url => fetchJsonSafe(url, FRAMEX_HEADERS, 8000))
-    );
-
-    const streamOsChecks = Promise.all(
-        STREAMOS_SERVERS.slice(0, 8).map(async server => {
-            const serverParam = server === 'auto' ? '' : `&server=${server}`;
-            const url = `${STREAMOS_BASE}/api/relay/hls?${streamOsBaseQuery}${serverParam}`;
-            try {
-                const res = await fetch(url, {
-                    method: 'HEAD',
-                    headers: STREAMOS_HEADERS,
-                    signal: AbortSignal.timeout(5000),
-                });
-                if (res.ok) {
-                    return {
-                        url,
-                        server: `StreamOS - ${server.toUpperCase()}`,
-                        quality: '1080p',
-                        type: 'hls',
-                        headers: STREAMOS_HEADERS,
-                    };
-                }
-            } catch { }
-            return null;
-        })
-    );
-
-    const [framexResults, streamOsResults] = await Promise.all([framexPromises, streamOsChecks]);
-
-    const extraAlternates = [];
-    const queried = new Set(FRAMEX_PROVIDERS);
-    for (const data of framexResults) {
-        if (!Array.isArray(data?.alternates)) continue;
-        for (const alt of data.alternates) {
-            if (!alt || queried.has(alt) || /grand_warden/i.test(alt)) continue;
-            queried.add(alt);
-            extraAlternates.push(alt);
+        if (data?.success && Array.isArray(data.sources) && data.sources.length) {
+            return data;
         }
     }
 
-    if (extraAlternates.length) {
-        const extraResults = await Promise.all(
-            extraAlternates
-                .slice(0, 5)
-                .map(p => fetchJsonSafe(`${FRAMEX_BASE}/api/stream?${queryVariations[1]}&provider=${encodeURIComponent(p)}`, FRAMEX_HEADERS, 6000))
+    return null;
+}
+
+async function runConcurrent(items, limit, callback) {
+    const results = [];
+
+    for (let i = 0; i < items.length; i += limit) {
+        const batch = items.slice(i, i + limit);
+        const batchResults = await Promise.all(
+            batch.map(item => callback(item))
         );
-        framexResults.push(...extraResults);
+
+        results.push(...batchResults);
     }
 
-    const allUrls = [];
+    return results;
+}
+
+function extractSources(results) {
+    const sources = [];
     const seen = new Set();
 
-    for (const data of framexResults) {
+    for (const data of results) {
         if (!data?.success || !Array.isArray(data.sources)) continue;
-        if (/grand_warden/i.test(String(data.provider || ''))) continue;
-        for (const src of data.sources) {
-            if (!src?.url || seen.has(src.url)) continue;
-            seen.add(src.url);
-            allUrls.push({
-                url: src.url,
-                server: `FrameX - ${src.server || data.provider || 'Direct'}`,
-                quality: src.quality || 'Auto',
-                type: src.type || (src.url.includes('.m3u8') ? 'hls' : 'mp4'),
-                ...(src.skipProxy !== undefined ? { skipProxy: src.skipProxy } : {}),
+
+        for (const source of data.sources) {
+            if (!source?.url || isHoneypotUrl(source.url)) continue;
+            if (seen.has(source.url)) continue;
+
+            seen.add(source.url);
+
+            sources.push({
+                url: source.url,
+                server: `FrameX - ${source.server || data.provider || 'Direct'}`,
+                quality: source.quality || 'Auto',
+                type: source.type || (
+                    /\.m3u8(?:$|\?)/i.test(source.url) ? 'hls' : 'mp4'
+                ),
+                ...(source.skipProxy !== undefined
+                    ? { skipProxy: source.skipProxy }
+                    : {}),
                 headers: {
                     'User-Agent': UA,
-                    Referer: 'https://framextv.cc/',
-                    Origin: 'https://framextv.cc',
+                    Referer: 'https://framextv.app/',
+                    Origin: 'https://framextv.app',
                 },
             });
         }
     }
 
-    for (const stream of streamOsResults) {
-        if (stream && !seen.has(stream.url)) {
-            seen.add(stream.url);
-            allUrls.push(stream);
+    return sources;
+}
+
+export async function getStream(args) {
+    const { id, s, e } = args || {};
+
+    if (id == null) return null;
+
+    const isTv = s != null && e != null;
+
+    const providers = await getProviders();
+
+    if (!providers.length) return null;
+
+    const initialResults = await runConcurrent(
+        providers,
+        MAX_CONCURRENT,
+        provider => fetchProviderStream(provider, id, s, e, isTv)
+    );
+
+    const alternates = new Set();
+
+    for (const data of initialResults) {
+        if (!Array.isArray(data?.alternates)) continue;
+
+        for (const alternate of data.alternates) {
+            if (
+                typeof alternate !== 'string' ||
+                !alternate ||
+                providers.includes(alternate) ||
+                /grand_warden/i.test(alternate)
+            ) {
+                continue;
+            }
+
+            alternates.add(alternate);
         }
     }
+
+    let alternateResults = [];
+
+    if (alternates.size) {
+        alternateResults = await runConcurrent(
+            [...alternates],
+            MAX_CONCURRENT,
+            provider => fetchProviderStream(provider, id, s, e, isTv)
+        );
+    }
+
+    const allUrls = extractSources([
+        ...initialResults,
+        ...alternateResults,
+    ]);
 
     if (!allUrls.length) return null;
 

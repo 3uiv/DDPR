@@ -1,7 +1,14 @@
-import { fetchJson, getTmdbMetadata, resolveTmdbKey, USER_AGENT } from '../utils/helpers.js';
+import { getTmdbMetadata, resolveTmdbKey, USER_AGENT } from '../utils/helpers.js';
 
 const BASE_URL = 'https://lmscript.xyz';
 const REFERER = 'https://lookmovie2.to/';
+
+const API_HEADERS = {
+    'User-Agent': USER_AGENT,
+    Accept: 'application/json, text/plain, */*',
+    Referer: REFERER,
+    Origin: 'https://lookmovie2.to',
+};
 
 export async function getStream(args) {
     const { id, s, e, sdk } = args || {};
@@ -18,7 +25,16 @@ export async function getStream(args) {
         let movie = null;
         for (const title of titles) {
             const url = `${BASE_URL}/v1/movies?filters[q]=${encodeURIComponent(title)}&expand=streams`;
-            const data = await fetchJson(url).catch(() => null);
+            const res = await fetch(url, {
+                headers: API_HEADERS,
+                signal: AbortSignal.timeout(8000),
+            }).catch(() => null);
+
+            if (!res) continue;
+            if (res.status === 401 || res.status === 403) return null;
+            if (!res.ok) continue;
+
+            const data = await res.json().catch(() => null);
             if (!data) continue;
 
             const found = data.items?.find(item => {
@@ -52,13 +68,15 @@ export async function getStream(args) {
             'User-Agent': USER_AGENT,
         };
 
-        const allUrls = sortedStreams.map(res => ({
-            url: streams[res],
-            quality: res,
-            server: `LookMovie - ${res}`,
-            type: streams[res].includes('.m3u8') ? 'hls' : 'mp4',
-            headers,
-        }));
+        const allUrls = sortedStreams
+            .filter(res => typeof streams[res] === 'string' && streams[res].startsWith('http'))
+            .map(res => ({
+                url: streams[res],
+                quality: res,
+                server: `LookMovie - ${res}`,
+                type: streams[res].includes('.m3u8') ? 'hls' : 'mp4',
+                headers,
+            }));
 
         if (!allUrls.length) return null;
 

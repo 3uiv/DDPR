@@ -1,4 +1,4 @@
-// we all need a shoulder to cry on
+// jolene :(
 
 export const SOURCES = [
 
@@ -70,6 +70,25 @@ export const SOURCES = [
             headers: {
                 Referer: 'https://4movie.in/',
                 Origin: 'https://4movie.in',
+            },
+        }],
+    },
+
+    {
+        key: '1337embed',
+        label: '1337Embed',
+        sourceFile: '1337embed',
+        proxyParam: '1337',
+        timeout: 25000,
+        jitter: 500,
+        retries: 2,
+        multiUrl: true,
+        skipProxy: true,
+        cdnHeaders: [{
+            pattern: /1337embed\.wtf|totallynotsegments\.site|vumeto\.live|raildock\.dev/i,
+            headers: {
+                Referer: 'https://1337embed.wtf/',
+                Origin: 'https://1337embed.wtf',
             },
         }],
     },
@@ -150,6 +169,25 @@ export const SOURCES = [
     },
 
     {
+        key: 'anixo',
+        label: 'Anixo',
+        sourceFile: 'anixo',
+        proxyParam: 'anx',
+        timeout: 25000,
+        jitter: 500,
+        retries: 2,
+        multiUrl: false,
+        dedicated: true,
+        cdnHeaders: [{
+            pattern: /anixo\.buzz/i,
+            headers: {
+                Referer: 'https://anixo.buzz/',
+                Origin: 'https://anixo.buzz',
+            },
+        }],
+    },
+
+    {
         key: 'anizone',
         label: 'AniZone',
         sourceFile: 'anizone',
@@ -206,6 +244,24 @@ export const SOURCES = [
     },
 
     {
+        key: 'animeheaven',
+        label: 'AnimeHeaven',
+        sourceFile: 'animeheaven',
+        proxyParam: 'ah',
+        timeout: 25000,
+        jitter: 500,
+        retries: 2,
+        multiUrl: true,
+        cdnHeaders: [{
+            pattern: /animeheaven\.me/i,
+            headers: {
+                Referer: 'https://animeheaven.me/',
+                Origin: 'https://animeheaven.me',
+            },
+        }],
+    },
+
+    {
         key: 'anv',
         label: 'ANV',
         sourceFile: 'anv',
@@ -245,15 +301,32 @@ export const SOURCES = [
     },
 
     {
-        key: 'bikiniflix',
-        label: 'BikiniFlix',
-        sourceFile: 'bikiniflix',
-        proxyParam: 'bkf',
+        key: 'autoembed',
+        label: 'AutoEmbed',
+        sourceFile: 'autoembed',
+        proxyParam: 'ae',
         timeout: 25000,
         jitter: 500,
         retries: 2,
-        multiUrl: false,
-        dedicated: true,
+        multiUrl: true,
+        cdnHeaders: [{
+            pattern: /nextgencloudfabric\.com|vaplayer\.ru|autoembed\.me/i,
+            headers: {
+                Referer: 'https://nextgencloudfabric.com/',
+                Origin: 'https://nextgencloudfabric.com',
+            },
+        }],
+    },
+
+    {
+        key: 'bikiniflix',
+        label: 'BikiniFlix',
+        sourceFile: 'bikiniflix',
+        proxyParam: 'bfx',
+        timeout: 25000,
+        jitter: 500,
+        retries: 2,
+        multiUrl: true,
         cdnHeaders: [{
             pattern: /bikiniflix\.xyz/i,
             headers: {
@@ -369,6 +442,24 @@ export const SOURCES = [
             headers: {
                 Referer: 'https://cinemaos.live/',
                 Origin: 'https://cinemaos.live',
+            },
+        }],
+    },
+
+    {
+        key: 'cinevu',
+        label: 'Cinevu',
+        sourceFile: 'cinevu',
+        proxyParam: 'cv',
+        timeout: 25000,
+        jitter: 500,
+        retries: 2,
+        multiUrl: true,
+        cdnHeaders: [{
+            pattern: /cinevu\.icu|weathered-hat-07f9\.workers\.dev|movisu\.app/i,
+            headers: {
+                Referer: 'https://movisu.app/',
+                Origin: 'https://movisu.app',
             },
         }],
     },
@@ -514,6 +605,24 @@ export const SOURCES = [
     },
 
     {
+        key: 'fsplus',
+        label: 'FSPlus',
+        sourceFile: 'fsplus',
+        proxyParam: 'fs',
+        timeout: 30000,
+        jitter: 500,
+        retries: 1,
+        multiUrl: true,
+        cdnHeaders: [{
+            pattern: /fs\.plus\.net\.bd/i,
+            headers: {
+                Referer: 'https://fs.plus.net.bd/',
+                Origin: 'https://fs.plus.net.bd',
+            },
+        }],
+    },
+
+    {
         key: 'fusionmovies',
         label: 'FusionMovies',
         sourceFile: 'fusionmovies',
@@ -615,12 +724,29 @@ export const SOURCES = [
         jitter: 500,
         retries: 2,
         multiUrl: true,
-        dedicated: true,
         cdnHeaders: [{
-            pattern: /krussdomi\.com/i,
+            pattern: /blogger\.com|googlevideo\.com|kickassanime\.com\.es/i,
             headers: {
-                Referer: 'https://kaa.lt/',
-                Origin: 'https://kaa.lt',
+                Referer: 'https://www.blogger.com/',
+                Origin: 'https://www.blogger.com',
+            },
+        }],
+    },
+
+    {
+        key: 'kidekhbohd',
+        label: 'KiDekhboHD',
+        sourceFile: 'kidekhbohd',
+        proxyParam: 'kd',
+        timeout: 25000,
+        jitter: 500,
+        retries: 2,
+        multiUrl: true,
+        cdnHeaders: [{
+            pattern: /kidekhbohd\.me/i,
+            headers: {
+                Referer: 'https://kidekhbohd.me/',
+                Origin: 'https://kidekhbohd.me',
             },
         }],
     },
@@ -639,6 +765,25 @@ export const SOURCES = [
             headers: {
                 Referer: 'https://mzfi.me/',
                 Origin: 'https://mzfi.me',
+            },
+        }],
+    },
+
+    {
+        key: 'insertunit',
+        label: 'InsertUnit',
+        sourceFile: 'insertunit',
+        proxyParam: 'iu',
+        timeout: 25000,
+        jitter: 500,
+        retries: 2,
+        multiUrl: true,
+        cdnHeaders: [{
+            pattern: /insertunit\.ws|interkh\.com/i,
+            headers: {
+                'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36',
+                Referer: 'https://api.insertunit.ws/',
+                Origin: 'https://api.insertunit.ws',
             },
         }],
     },
@@ -887,6 +1032,24 @@ export const SOURCES = [
     },
 
     {
+        key: 'nhdapi',
+        label: 'NHD',
+        sourceFile: 'nhdapi',
+        proxyParam: 'nhd',
+        timeout: 25000,
+        jitter: 500,
+        retries: 1,
+        multiUrl: true,
+        cdnHeaders: [{
+            pattern: /nhdapi\.com/i,
+            headers: {
+                Referer: 'https://nhdapi.com/',
+                Origin: 'https://nhdapi.com',
+            },
+        }],
+    },
+
+    {
         key: 'pengu',
         label: 'Pengu',
         sourceFile: 'pengu',
@@ -935,6 +1098,26 @@ export const SOURCES = [
     },
 
     {
+        key: 'radicalmovies',
+        label: 'RadicalMovies',
+        sourceFile: 'radicalmovies',
+        proxyParam: 'rm',
+        timeout: 25000,
+        jitter: 500,
+        retries: 2,
+        multiUrl: true,
+        dedicated: true,
+        skipProxy: true,
+        cdnHeaders: [{
+            pattern: /radicalmovies\.org/i,
+            headers: {
+                Referer: 'https://radicalmovies.org/',
+                Origin: 'https://radicalmovies.org',
+            },
+        }],
+    },
+
+    {
         key: 'reanime',
         label: 'ReAnime',
         sourceFile: 'reanime',
@@ -954,24 +1137,6 @@ export const SOURCES = [
     },
 
     {
-        key: 'rivestream',
-        label: 'RiveStream',
-        sourceFile: 'rivestream',
-        proxyParam: 'rs',
-        timeout: 30000,
-        jitter: 500,
-        retries: 2,
-        multiUrl: true,
-        cdnHeaders: [{
-            pattern: /rivestream\.app|corsflix\.net|hakunaymatata\.com|rousav\.tech/i,
-            headers: {
-                Referer: 'https://www.rivestream.app/',
-                Origin: 'https://www.rivestream.app',
-            },
-        }],
-    },
-
-    {
         key: 'showbox',
         label: 'FEB',
         sourceFile: 'showbox',
@@ -985,6 +1150,24 @@ export const SOURCES = [
             headers: {
                 Referer: 'https://www.febbox.com/',
                 Origin: 'https://www.febbox.com',
+            },
+        }],
+    },
+
+    {
+        key: 'spacedom',
+        label: 'Spacedom',
+        sourceFile: 'spacedom',
+        proxyParam: 'sd',
+        timeout: 25000,
+        jitter: 500,
+        retries: 2,
+        multiUrl: true,
+        cdnHeaders: [{
+            pattern: /spacedom\.(?:live|fun)/i,
+            headers: {
+                Referer: 'https://spacedom.live/',
+                Origin: 'https://spacedom.live',
             },
         }],
     },
@@ -1081,24 +1264,6 @@ export const SOURCES = [
     },
 
     {
-        key: 'streamlyfun',
-        label: 'StreamlyFun',
-        sourceFile: 'streamlyfun',
-        proxyParam: 'sf',
-        timeout: 25000,
-        jitter: 500,
-        retries: 2,
-        multiUrl: true,
-        cdnHeaders: [{
-            pattern: /streamlyfun\.nl|streamlyfun\.in|streamly-.*\.b-cdn\.net/i,
-            headers: {
-                Referer: 'https://streamlyfun.nl/',
-                Origin: 'https://streamlyfun.nl',
-            },
-        }],
-    },
-
-    {
         key: 'thugtv',
         label: 'ThugTV',
         sourceFile: 'thugtv',
@@ -1108,16 +1273,10 @@ export const SOURCES = [
         retries: 2,
         multiUrl: true,
         cdnHeaders: [{
-            pattern: /thugtv\.st/i,
+            pattern: /thugtv\.st|thugtv\.online|thugtvrelay\.icu|thugworker\.workers\.dev|hscow\.com|fcxmb\.com/i,
             headers: {
                 Referer: 'https://thugtv.st/',
                 Origin: 'https://thugtv.st',
-            },
-        }, {
-            pattern: /thugtv\.online|fcxmb\.com|hscow\.com/i,
-            headers: {
-                Referer: 'https://thugtv.online/',
-                Origin: 'https://thugtv.online',
             },
         }],
     },
@@ -1251,6 +1410,25 @@ export const SOURCES = [
     },
 
     {
+        key: 'vidcloud',
+        label: 'VidCloud',
+        sourceFile: 'vidcloud',
+        proxyParam: 'vcl',
+        timeout: 25000,
+        jitter: 500,
+        retries: 2,
+        multiUrl: false,
+        dedicated: true,
+        cdnHeaders: [{
+            pattern: /vidcloud\.sbs/i,
+            headers: {
+                Referer: 'https://vidcloud.sbs/',
+                Origin: 'https://vidcloud.sbs',
+            },
+        }],
+    },
+
+    {
         key: 'vidlink',
         label: 'Vidlink',
         sourceFile: 'vidlink',
@@ -1301,6 +1479,42 @@ export const SOURCES = [
             headers: {
                 Referer: 'https://vidnext.pro/',
                 Origin: 'https://vidnext.pro',
+            },
+        }],
+    },
+
+    {
+        key: 'vidora',
+        label: 'Vidora',
+        sourceFile: 'vidora',
+        proxyParam: 'vd',
+        timeout: 30000,
+        jitter: 500,
+        retries: 2,
+        multiUrl: true,
+        cdnHeaders: [{
+            pattern: /hls\.lol|vidora\.ac|hakunaymatata\.com|totallyacdn\.fun/i,
+            headers: {
+                Referer: 'https://vidora.ac/',
+                Origin: 'https://vidora.ac',
+            },
+        }],
+    },
+
+    {
+        key: 'vidprime',
+        label: 'VidPrime',
+        sourceFile: 'vidprime',
+        proxyParam: 'vp',
+        timeout: 25000,
+        jitter: 500,
+        retries: 2,
+        multiUrl: true,
+        cdnHeaders: [{
+            pattern: /vidprime\.top|layoutofnon\.lol/i,
+            headers: {
+                Referer: 'https://vidprime.top/',
+                Origin: 'https://vidprime.top',
             },
         }],
     },
@@ -1380,6 +1594,42 @@ export const SOURCES = [
             headers: {
                 Referer: 'https://player.vidzee.wtf/',
                 Origin: 'https://player.vidzee.wtf',
+            },
+        }],
+    },
+
+    {
+        key: 'vpn84',
+        label: 'VPN84',
+        sourceFile: 'vpn84',
+        proxyParam: 'v84',
+        timeout: 25000,
+        jitter: 500,
+        retries: 2,
+        multiUrl: true,
+        dedicated: true,
+        cdnHeaders: [{
+            pattern: /vpn84\.xyz/i,
+            headers: {
+                Referer: 'https://player.vpn84.xyz/',
+                Origin: 'https://player.vpn84.xyz',
+            },
+        }],
+    },
+
+    {
+        key: 'watchly',
+        label: 'Watchly',
+        sourceFile: 'watchly',
+        proxyParam: 'wt',
+        timeout: 25000,
+        jitter: 500,
+        retries: 2,
+        multiUrl: true,
+        cdnHeaders: [{
+            pattern: /bittersweet\.st|watchly\.bz/i,
+            headers: {
+                Referer: 'https://watchly.bz/',
             },
         }],
     },
