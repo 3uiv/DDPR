@@ -133,11 +133,12 @@ function proxyUrlFor(sourceKey, target, streamHeaders = {}) {
     const encodedHeaders = Buffer.from(JSON.stringify(safeHeaders)).toString('base64url');
     return BACKEND_PUBLIC_URL + '/stream/' + encodeURIComponent(sourceKey) + '?url=' + encodeURIComponent(target) + (encodedHeaders ? '&h=' + encodeURIComponent(encodedHeaders) : '');
 }
-function rewriteHlsPlaylist(text, baseUrl, sourceKey) {
+function rewriteHlsPlaylist(text, baseUrl, sourceKey, streamHeaders = {}) {
     const rewrite = value => {
         try {
             const absolute = new URL(value, baseUrl).href;
-            return proxyUrlFor(sourceKey, absolute);
+            // Keep provider-required headers on child playlists, segments, keys and maps.
+            return proxyUrlFor(sourceKey, absolute, streamHeaders);
         } catch { return value; }
     };
     return text.split(/\r?\n/).map(line => {
@@ -178,7 +179,7 @@ app.get('/stream/:sourceKey', async (req, res) => {
         res.setHeader('Cache-Control', 'no-store');
         if (isPlaylist && upstream.ok) {
             const body = await upstream.text();
-            res.type('application/vnd.apple.mpegurl').send(rewriteHlsPlaylist(body, upstream.url, source.key));
+            res.type('application/vnd.apple.mpegurl').send(rewriteHlsPlaylist(body, upstream.url, source.key, headers));
             return;
         }
         if (!upstream.body) return res.end();
@@ -201,7 +202,7 @@ function responseFor(best, orderedSources) {
     const { candidate: selected, source, quality } = best;
     return {
         url: (selected.type || best.streams?.type || 'hls') === 'hls' && providerAllowsUrl(source, selected.url)
-            ? proxyUrlFor(source.key, selected.url)
+            ? proxyUrlFor(source.key, selected.url, selected.headers || best.streams?.headers || {})
             : selected.url,
         originalUrl: selected.url,
         type: selected.type || best.streams?.type || 'hls',
