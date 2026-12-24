@@ -65,6 +65,9 @@ const withTimeout = (promise, ms, label) => new Promise((resolve, reject) => {
 });
 
 const SOURCE_TIMEOUT_MS = Math.max(3000, Number(process.env.SOURCE_TIMEOUT_MS) || 7000);
+// Respect each provider's configured timeout. Several resolvers (including CNO)
+// perform multiple sequential requests and cannot finish inside the old 7s cap.
+const sourceTimeoutMs = source => Math.max(SOURCE_TIMEOUT_MS, Number(source?.timeout) || SOURCE_TIMEOUT_MS);
 const QUALITY_SCAN_CONCURRENCY = Math.min(32, Math.max(4, Number(process.env.QUALITY_SCAN_CONCURRENCY) || 32));
 
 function qualityRank(candidate, streams) {
@@ -181,7 +184,7 @@ app.get('/resolve/:type/:id', async (req, res) => {
         for (const source of orderedSources) {
             const sourceStarted = Date.now();
             try {
-                const streams = await withTimeout(sdk.getStream(source.key, id, season, episode), SOURCE_TIMEOUT_MS, `Source ${source.key}`);
+                const streams = await withTimeout(sdk.getStream(source.key, id, season, episode), sourceTimeoutMs(source), `Source ${source.key}`);
                 const candidates = getValidCandidates(streams, source);
                 if (!candidates.length) {
                     recordResolve(source.key, false, Date.now() - sourceStarted);
@@ -211,7 +214,7 @@ app.get('/resolve/:type/:id', async (req, res) => {
                 const source = orderedSources[index];
                 const sourceStarted = Date.now();
                 try {
-                    const streams = await withTimeout(sdk.getStream(source.key, id, season, episode), SOURCE_TIMEOUT_MS, `Source ${source.key}`);
+                    const streams = await withTimeout(sdk.getStream(source.key, id, season, episode), sourceTimeoutMs(source), `Source ${source.key}`);
                     const candidates = getValidCandidates(streams, source);
                     if (!candidates.length) {
                         recordResolve(source.key, false, Date.now() - sourceStarted);

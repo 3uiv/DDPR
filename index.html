@@ -5893,14 +5893,14 @@ function buildFlix(body,node){
   }
   function renderContinue(section){
     if(!section)return;
-    continueItems=continueItems.filter(x=>x&&x.item&&x.item.id&&x.duration>0&&x.position>5&&x.position/x.duration<.95).sort((a,b)=>(b.updated||0)-(a.updated||0));
+    continueItems=continueItems.filter(x=>x&&x.item&&x.item.id&&Number.isFinite(Number(x.position))&&x.position>5&&(!Number.isFinite(Number(x.duration))||Number(x.duration)<=0||x.position/Number(x.duration)<.95)).sort((a,b)=>(b.updated||0)-(a.updated||0));
     section.hidden=!continueItems.length;
     if(!continueItems.length){section.innerHTML="";return}
     section.innerHTML=`<h2>Continue Watching</h2><div class="fx-cw-sc"></div>`;
     const sc=section.querySelector(".fx-cw-sc");
     continueItems.forEach((entry,index)=>{
       const it=entry.item,card=el("button","fx-cw-card");card.type="button";
-      const poster=it.po||it.bd,percent=Math.max(0,Math.min(100,entry.position/entry.duration*100));
+      const poster=it.po||it.bd,duration=Number(entry.duration)||0,percent=duration>0?Math.max(0,Math.min(100,entry.position/duration*100)):0;
       const episode=it.type==="tv"?`<span class="fx-cw-episode">S${String(it.season||1).padStart(2,"0")}:E${String(it.episode||1).padStart(2,"0")}</span>`:"";
       card.innerHTML=`<span class="fx-cw-art">${poster?`<img loading="lazy" alt="" src="${FX_IMG}w342${esc(poster)}">`:`<span class="fx-cw-fallback">${esc(it.title)}</span>`}<span class="fx-cw-remove" role="button" tabindex="0" aria-label="Remove ${esc(it.title)}" title="Remove">×</span></span>${episode}<span class="fx-cw-progress"><i style="width:${percent}%"></i></span>`;
       const remove=card.querySelector(".fx-cw-remove");
@@ -6044,16 +6044,25 @@ function buildFlix(body,node){
     let tvSeasons=[],tvSeasonEpisodes=new Map(),tvSelectedSeason=null,episodeSwitchBusy=false;
     let lastProgressWrite=0;
     const writeWatchProgress=(force=false)=>{
-      if(!v.duration||!Number.isFinite(v.currentTime)||v.currentTime<5||v.duration<30)return;
+      const position=Number(v.currentTime);
+      if(!Number.isFinite(position)||position<5)return;
+      const rawDuration=Number(v.duration);
+      let duration=Number.isFinite(rawDuration)&&rawDuration>0?rawDuration:0;
+      if(!duration){try{if(v.seekable&&v.seekable.length){const end=v.seekable.end(v.seekable.length-1);if(Number.isFinite(end)&&end>0)duration=end}}catch{}}
       const now=Date.now();if(!force&&now-lastProgressWrite<5000)return;lastProgressWrite=now;
       const item={id:it.id,type:it.type,title:it.title,yr:it.yr,po:it.po,bd:it.bd,ov:it.ov,season:it.season,episode:it.episode};
-      const entry={item,position:v.currentTime,duration:v.duration,updated:now};
+      const entry={item,position,duration,updated:now};
       continueItems=[entry,...continueItems.filter(x=>progressId(x.item)!==progressId(item))].slice(0,30);saveContinue();
     };
     const restoreWatchProgress=()=>{
       const saved=continueItems.find(x=>x&&x.item&&progressId(x.item)===progressId(it));
-      if(saved&&saved.position>5&&saved.position<(v.duration||0)-10){try{v.currentTime=saved.position}catch{}}
+      if(!saved||!(saved.position>5))return;
+      const duration=Number(v.duration);
+      if(Number.isFinite(duration)&&duration>0&&saved.position>=duration-10)return;
+      try{v.currentTime=saved.position}catch{}
     };
+    const saveOnHide=()=>{if(document.visibilityState==="hidden")writeWatchProgress(true)};
+    const saveOnPageHide=()=>writeWatchProgress(true);
     const paint=()=>{const d=v.duration||0,c=v.currentTime||0,pc=d?Math.min(100,c/d*100):0;fill.style.width=pc+"%";dot.style.left=pc+"%";tm.textContent=T(d-c)};
     const wake=()=>{p.classList.remove("idle");clearTimeout(idle);if(src&&!v.paused)idle=setTimeout(()=>p.classList.add("idle"),3000)};
     const toggle=()=>{if(!src)return;v.paused?v.play().catch(()=>{}):v.pause()};
@@ -6069,7 +6078,7 @@ function buildFlix(body,node){
       else if(k==="f"){fs()}
       wake();
     };
-    const close=()=>{writeWatchProgress(true);const cw=root.querySelector(".fx-continue");if(cw)renderContinue(cw);clearTimeout(idle);clearTimeout(waitingTimer);clearTimeout(audioCheckTimer);document.removeEventListener("keydown",key);try{if(document.fullscreenElement===p)document.exitFullscreen()}catch(e){}try{if(hls){hls.destroy();hls=null}v.pause();v.removeAttribute("src");v.load()}catch(e){}p.remove()};
+    const close=()=>{writeWatchProgress(true);document.removeEventListener("visibilitychange",saveOnHide);window.removeEventListener("pagehide",saveOnPageHide);const cw=root.querySelector(".fx-continue");if(cw)renderContinue(cw);clearTimeout(idle);clearTimeout(waitingTimer);clearTimeout(audioCheckTimer);document.removeEventListener("keydown",key);try{if(document.fullscreenElement===p)document.exitFullscreen()}catch(e){}try{if(hls){hls.destroy();hls=null}v.pause();v.removeAttribute("src");v.load()}catch(e){}p.remove()};
     q(".fx-back").onclick=close;
     q(".c-pp").onclick=toggle;
     q(".c-bk").onclick=()=>skip(-10);
@@ -6225,8 +6234,11 @@ function buildFlix(body,node){
     v.addEventListener("pause",()=>{q(".c-pp").innerHTML=PLAY;wake()});
     ["timeupdate","durationchange","seeked","loadedmetadata"].forEach(n=>v.addEventListener(n,paint));
     v.addEventListener("loadedmetadata",restoreWatchProgress);
+    v.addEventListener("durationchange",()=>writeWatchProgress(true));
     v.addEventListener("timeupdate",()=>writeWatchProgress(false));
     v.addEventListener("pause",()=>writeWatchProgress(true));
+    document.addEventListener("visibilitychange",saveOnHide);
+    window.addEventListener("pagehide",saveOnPageHide,{once:true});
     const seek=e=>{const r=sk.getBoundingClientRect(),f=Math.min(1,Math.max(0,(e.clientX-r.left)/r.width));if(v.duration)v.currentTime=f*v.duration;paint()};
     sk.addEventListener("pointerdown",e=>{
       if(!src)return;sk.setPointerCapture(e.pointerId);seek(e);
