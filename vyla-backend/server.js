@@ -117,6 +117,8 @@ function responseFor(best, orderedSources) {
         sourcesRemaining: Math.max(0, orderedSources.length - 1),
         quality,
         qualityRank: best.rank || null,
+        // Preserve provider-required request headers (e.g. CNO Referer/Origin).
+        headers: selected.headers || best.streams?.headers || {},
         allUrls: best.streams?.allUrls || [selected],
     };
 }
@@ -204,11 +206,13 @@ app.get('/resolve/:type/:id', async (req, res) => {
             }
         }
     } else {
-        // Bounded concurrency avoids firing dozens of provider requests at once.
+        // Scan concurrently, but cap total request time so slow providers cannot
+        // hold up playback after a usable stream has already been found.
         const results = new Array(orderedSources.length);
         let nextIndex = 0;
+        let scanExpired = false;
         const worker = async () => {
-            while (true) {
+            while (!scanExpired) {
                 const index = nextIndex++;
                 if (index >= orderedSources.length) return;
                 const source = orderedSources[index];
@@ -234,7 +238,25 @@ app.get('/resolve/:type/:id', async (req, res) => {
                 }
             }
         };
-        await Promise.all(Array.from({ length: Math.min(QUALITY_SCAN_CONCURRENCY, orderedSources.length) }, worker));
+        const workersPromise = Promise.all(
+            Array.from({ length: Math.min(QUALITY_SCAN_CONCURRENCY, orderedSources.length) }, worker)
+        );
+        const scanDeadlineMs = Math.max(5000, Number(process.env.QUALITY_SCAN_DEADLINE_MS) || 15000);
+        let deadlineTimer;
+        const scanOutcome = await Promise.race([
+            workersPromise.then(() => 'complete'),
+            new Promise(resolve => {
+                deadlineTimer = setTimeout(() => {
+                    scanExpired = true;
+                    resolve('deadline');
+                }, scanDeadlineMs);
+            }),
+        ]);
+        clearTimeout(deadlineTimer);
+        if (scanOutcome === 'deadline') {
+            scanExpired = true;
+            console.warn(`Automatic source scan reached ${scanDeadlineMs}ms deadline for ${type} ${id}; selecting from results found so far.`);
+        }
         const validResults = results.filter(Boolean);
         if (validResults.length) {
             // Stable tie-break: retain the provider's existing preference order.
