@@ -3,9 +3,13 @@ import worker from "../src";
 
 const SECRET = "test-stream-proxy-secret";
 
+function b64urlBytes(bytes) {
+  let binary = "";
+  for (const byte of bytes) binary += String.fromCharCode(byte);
+  return btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, "");
+}
 function b64url(value) {
-  return btoa(String.fromCharCode(...new TextEncoder().encode(value)))
-    .replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, "");
+  return b64urlBytes(new TextEncoder().encode(value));
 }
 
 async function signedProxyUrl(target, headers = {}) {
@@ -14,7 +18,7 @@ async function signedProxyUrl(target, headers = {}) {
   const payload = Object.keys(normalized).length ? b64url(JSON.stringify(normalized)) : "";
   const message = payload ? `${expiry}\n${target}\n${payload}` : `${expiry}\n${target}`;
   const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(SECRET), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
-  const signature = b64url(String.fromCharCode(...new Uint8Array(await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(message)))));
+  const signature = b64urlBytes(new Uint8Array(await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(message))));
   const url = new URL("https://worker.test/stream-proxy");
   url.searchParams.set("url", target);
   url.searchParams.set("exp", expiry);
