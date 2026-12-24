@@ -510,6 +510,13 @@ export const SOURCES = [
                 Referer: 'https://dexter.pw/',
                 Origin: 'https://dexter.pw',
             },
+        }, {
+            // Observed in the user's CNO playback response as its HLS CDN.
+            pattern: /(^|\\.)rentasolarpanel\\.top$/i,
+            headers: {
+                Referer: 'https://cno.to/',
+                Origin: 'https://cno.to',
+            },
         }],
     },
 

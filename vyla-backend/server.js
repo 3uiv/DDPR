@@ -107,16 +107,112 @@ function getValidCandidates(streams, source) {
     }));
 }
 
+
+const BACKEND_PUBLIC_URL = (process.env.BACKEND_PUBLIC_URL || 'https://vyla-backend-production.up.railway.app').replace(/\/+$/, '');
+function providerConfig(sourceKey) {
+    return sdk?.getSources(true).find(item => item.key === sourceKey) || null;
+}
+function providerAllowsUrl(source, rawUrl) {
+    let parsed;
+    try { parsed = new URL(rawUrl); } catch { return false; }
+    if (!['https:', 'http:'].includes(parsed.protocol)) return false;
+    if (parsed.username || parsed.password || ['localhost', '127.0.0.1', '::1'].includes(parsed.hostname)) return false;
+    const rules = Array.isArray(source?.cdnHeaders) ? source.cdnHeaders : [];
+    return rules.some(rule => {
+        try { rule.pattern.lastIndex = 0; return rule.pattern.test(parsed.hostname) || rule.pattern.test(parsed.href); }
+        catch { return false; }
+    });
+}
+function proxyUrlFor(sourceKey, target, streamHeaders = {}) {
+    const safeHeaders = {};
+    for (const [key, value] of Object.entries(streamHeaders || {})) {
+        if (typeof value === 'string' && ['referer', 'origin', 'user-agent', 'accept', 'accept-language'].includes(key.toLowerCase())) {
+            safeHeaders[key] = value.slice(0, 1000);
+        }
+    }
+    const encodedHeaders = Buffer.from(JSON.stringify(safeHeaders)).toString('base64url');
+    return BACKEND_PUBLIC_URL + '/stream/' + encodeURIComponent(sourceKey) + '?url=' + encodeURIComponent(target) + (encodedHeaders ? '&h=' + encodeURIComponent(encodedHeaders) : '');
+}
+function rewriteHlsPlaylist(text, baseUrl, sourceKey, streamHeaders = {}) {
+    const rewrite = value => {
+        try {
+            const absolute = new URL(value, baseUrl).href;
+            // Keep provider-required headers on child playlists, segments, keys and maps.
+            return proxyUrlFor(sourceKey, absolute, streamHeaders);
+        } catch { return value; }
+    };
+    return text.split(/\r?\n/).map(line => {
+        const trimmed = line.trim();
+        if (!trimmed) return line;
+        if (trimmed.startsWith('#')) {
+            return line.replace(/URI="([^"]+)"/g, (_m, uri) => 'URI="' + rewrite(uri) + '"');
+        }
+        return rewrite(trimmed);
+    }).join('\n');
+}
+app.get('/stream/:sourceKey', async (req, res) => {
+    const source = providerConfig(req.params.sourceKey);
+    const target = String(req.query.url || '');
+    if (!source || !providerAllowsUrl(source, target)) return res.status(403).json({ error: 'Stream host is not authorized for this provider.' });
+    try {
+        const headers = { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/131.0.0.0 Safari/537.36' };
+        let resolvedHeaders = {};
+        try {
+            const raw = String(req.query.h || '');
+            if (raw.length <= 4096) resolvedHeaders = JSON.parse(Buffer.from(raw, 'base64url').toString('utf8')) || {};
+        } catch { resolvedHeaders = {}; }
+        const candidateHeaders = source.cdnHeaders?.find(rule => { try { rule.pattern.lastIndex = 0; return rule.pattern.test(target); } catch { return false; } })?.headers || {};
+        for (const [key, value] of Object.entries({ ...candidateHeaders, ...resolvedHeaders })) {
+            if (typeof value === 'string' && !['host', 'content-length'].includes(key.toLowerCase())) headers[key] = value;
+        }
+        if (req.headers.range) headers.Range = req.headers.range;
+        const upstream = await fetch(target, { headers, redirect: 'follow', signal: AbortSignal.timeout(20000) });
+        if (!providerAllowsUrl(source, upstream.url)) return res.status(403).end('Redirected stream host is not authorized.');
+        const contentType = upstream.headers.get('content-type') || '';
+        const isPlaylist = /mpegurl/i.test(contentType) || /\.m3u8(?:$|[?#])/i.test(upstream.url);
+        res.status(upstream.status);
+        for (const name of ['content-type', 'content-length', 'content-range', 'accept-ranges', 'last-modified', 'etag']) {
+            const value = upstream.headers.get(name);
+            if (value && !(isPlaylist && name === 'content-length')) res.setHeader(name, value);
+        }
+        res.setHeader('Access-Control-Allow-Origin', '*');
+        res.setHeader('Cache-Control', 'no-store');
+        if (isPlaylist && upstream.ok) {
+            const body = await upstream.text();
+            res.type('application/vnd.apple.mpegurl').send(rewriteHlsPlaylist(body, upstream.url, source.key, headers));
+            return;
+        }
+        if (!upstream.body) return res.end();
+        const reader = upstream.body.getReader();
+        try {
+            while (true) {
+                const { done, value } = await reader.read();
+                if (done) break;
+                if (!res.write(Buffer.from(value))) await new Promise(resolve => res.once('drain', resolve));
+            }
+            res.end();
+        } finally { reader.releaseLock(); }
+    } catch (error) {
+        if (!res.headersSent) res.status(502).json({ error: 'Upstream stream request failed.', detail: error?.message || 'Unknown error' });
+        else res.destroy(error);
+    }
+});
+
 function responseFor(best, orderedSources) {
     const { candidate: selected, source, quality } = best;
     return {
-        url: selected.url,
+        url: (selected.type || best.streams?.type || 'hls') === 'hls' && providerAllowsUrl(source, selected.url)
+            ? proxyUrlFor(source.key, selected.url, selected.headers || best.streams?.headers || {})
+            : selected.url,
+        originalUrl: selected.url,
         type: selected.type || best.streams?.type || 'hls',
         source: selected.server || best.streams?.server || source.label || source.key,
         sourceKey: source.key,
         sourcesRemaining: Math.max(0, orderedSources.length - 1),
         quality,
         qualityRank: best.rank || null,
+        // Preserve provider-required request headers (e.g. CNO Referer/Origin).
+        headers: selected.headers || best.streams?.headers || {},
         allUrls: best.streams?.allUrls || [selected],
     };
 }
@@ -204,11 +300,13 @@ app.get('/resolve/:type/:id', async (req, res) => {
             }
         }
     } else {
-        // Bounded concurrency avoids firing dozens of provider requests at once.
+        // Scan concurrently, but cap total request time so slow providers cannot
+        // hold up playback after a usable stream has already been found.
         const results = new Array(orderedSources.length);
         let nextIndex = 0;
+        let scanExpired = false;
         const worker = async () => {
-            while (true) {
+            while (!scanExpired) {
                 const index = nextIndex++;
                 if (index >= orderedSources.length) return;
                 const source = orderedSources[index];
@@ -234,7 +332,25 @@ app.get('/resolve/:type/:id', async (req, res) => {
                 }
             }
         };
-        await Promise.all(Array.from({ length: Math.min(QUALITY_SCAN_CONCURRENCY, orderedSources.length) }, worker));
+        const workersPromise = Promise.all(
+            Array.from({ length: Math.min(QUALITY_SCAN_CONCURRENCY, orderedSources.length) }, worker)
+        );
+        const scanDeadlineMs = Math.max(5000, Number(process.env.QUALITY_SCAN_DEADLINE_MS) || 15000);
+        let deadlineTimer;
+        const scanOutcome = await Promise.race([
+            workersPromise.then(() => 'complete'),
+            new Promise(resolve => {
+                deadlineTimer = setTimeout(() => {
+                    scanExpired = true;
+                    resolve('deadline');
+                }, scanDeadlineMs);
+            }),
+        ]);
+        clearTimeout(deadlineTimer);
+        if (scanOutcome === 'deadline') {
+            scanExpired = true;
+            console.warn(`Automatic source scan reached ${scanDeadlineMs}ms deadline for ${type} ${id}; selecting from results found so far.`);
+        }
         const validResults = results.filter(Boolean);
         if (validResults.length) {
             // Stable tie-break: retain the provider's existing preference order.

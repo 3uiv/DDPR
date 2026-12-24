@@ -42,18 +42,46 @@ async function hmac(secret, message) {
   const key = await crypto.subtle.importKey("raw", enc(secret), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
   return b64url(new Uint8Array(await crypto.subtle.sign("HMAC", key, enc(message))));
 }
-async function makeProxyUrl(target, requestUrl, secret, expiry = Math.floor(Date.now()/1000) + 1800) {
+const PROXY_HEADER_NAMES = new Set(["referer", "origin", "user-agent", "accept", "accept-language"]);
+function normalizeProxyHeaders(input = {}) {
+  const result = {};
+  for (const [name, value] of Object.entries(input || {}).sort(([a], [b]) => a.localeCompare(b))) {
+    const key = name.toLowerCase();
+    if (PROXY_HEADER_NAMES.has(key) && typeof value === "string" && value.length <= 1000) result[key] = value;
+  }
+  return result;
+}
+function encodeProxyHeaders(headers) {
+  const bytes = new TextEncoder().encode(JSON.stringify(normalizeProxyHeaders(headers)));
+  let binary = "";
+  for (const byte of bytes) binary += String.fromCharCode(byte);
+  return b64url(bytes);
+}
+function decodeProxyHeaders(value) {
+  if (!value) return {};
+  if (value.length > 4096 || !/^[A-Za-z0-9_-]+$/.test(value)) return null;
+  try {
+    const base64 = value.replace(/-/g, "+").replace(/_/g, "/");
+    const binary = atob(base64 + "=".repeat((4 - base64.length % 4) % 4));
+    const bytes = Uint8Array.from(binary, c => c.charCodeAt(0));
+    return normalizeProxyHeaders(JSON.parse(new TextDecoder().decode(bytes)));
+  } catch { return null; }
+}
+async function makeProxyUrl(target, requestUrl, secret, headers = {}, expiry = Math.floor(Date.now()/1000) + 1800) {
   if (!secret || !isSafeTarget(target)) return null;
-  const signature = await hmac(secret, `${expiry}\n${target}`);
+  const normalized = normalizeProxyHeaders(headers);
+  const headerPayload = Object.keys(normalized).length ? encodeProxyHeaders(normalized) : "";
+  const signature = await hmac(secret, headerPayload ? `${expiry}\n${target}\n${headerPayload}` : `${expiry}\n${target}`);
   const out = new URL(PROXY_PATH, requestUrl);
   out.searchParams.set("url", target);
   out.searchParams.set("exp", String(expiry));
+  if (headerPayload) out.searchParams.set("h", headerPayload);
   out.searchParams.set("sig", signature);
   return out.toString();
 }
-async function validSignature(target, expiry, signature, secret) {
+async function validSignature(target, expiry, signature, secret, headerPayload = "") {
   if (!secret || !/^\d{10}$/.test(expiry) || Number(expiry) < Math.floor(Date.now()/1000) || Number(expiry) > Math.floor(Date.now()/1000) + 3600 || !isSafeTarget(target)) return false;
-  const expected = await hmac(secret, `${expiry}\n${target}`);
+  const expected = await hmac(secret, headerPayload ? `${expiry}\n${target}\n${headerPayload}` : `${expiry}\n${target}`);
   if (expected.length !== signature.length) return false;
   let diff = 0;
   for (let i=0;i<expected.length;i++) diff |= expected.charCodeAt(i) ^ signature.charCodeAt(i);
@@ -64,12 +92,14 @@ async function proxyFetch(request, env) {
   const target = incoming.searchParams.get("url") || "";
   const expiry = incoming.searchParams.get("exp") || "";
   const signature = incoming.searchParams.get("sig") || "";
-  if (!await validSignature(target, expiry, signature, env.STREAM_PROXY_SECRET)) return json({ error: "Invalid or expired stream proxy URL" }, 403);
+  const headerPayload = incoming.searchParams.get("h") || "";
+  const proxyHeaders = decodeProxyHeaders(headerPayload);
+  if (proxyHeaders === null || !await validSignature(target, expiry, signature, env.STREAM_PROXY_SECRET, headerPayload)) return json({ error: "Invalid or expired stream proxy URL" }, 403);
 
-  const headers = new Headers();
+  const headers = new Headers(proxyHeaders);
   for (const name of ["range", "if-range", "accept", "user-agent"]) {
     const value = request.headers.get(name);
-    if (value) headers.set(name, value);
+    if (value && !headers.has(name)) headers.set(name, value);
   }
   let upstream;
   try {
@@ -82,6 +112,8 @@ async function proxyFetch(request, env) {
   const finalUrl = upstream.url || target;
   const isPlaylist = contentType.includes("mpegurl") || /\.m3u8(?:$|[?#])/i.test(finalUrl);
   const responseHeaders = new Headers();
+  responseHeaders.set("X-DDPR-Proxy-Upstream-Status", String(upstream.status));
+  try { responseHeaders.set("X-DDPR-Proxy-Upstream-Host", new URL(finalUrl).hostname); } catch {}
   for (const name of ["content-type", "content-length", "content-range", "accept-ranges", "cache-control", "last-modified", "etag"]) {
     const value = upstream.headers.get(name);
     if (value) responseHeaders.set(name, value);
@@ -92,7 +124,7 @@ async function proxyFetch(request, env) {
     let playlist = await upstream.text();
     const rewrite = async (raw) => {
       const absolute = new URL(raw, finalUrl).toString();
-      return await makeProxyUrl(absolute, request.url, env.STREAM_PROXY_SECRET) || absolute;
+      return await makeProxyUrl(absolute, request.url, env.STREAM_PROXY_SECRET, proxyHeaders) || absolute;
     };
     const lines = playlist.split(/\r?\n/);
     const rewritten = [];
@@ -198,7 +230,7 @@ export default {
     if (!upstream.ok) return json({ error: "Vyla resolution failed", details: data?.error || `Backend returned HTTP ${upstream.status}`, upstreamStatus: upstream.status }, 502);
     if (typeof data?.url !== "string" || !/^https?:\/\//i.test(data.url)) return json({ error: "Vyla backend did not return a valid stream URL." }, 502);
 
-    const proxyUrl = await makeProxyUrl(data.url, request.url, env.STREAM_PROXY_SECRET);
+    const proxyUrl = await makeProxyUrl(data.url, request.url, env.STREAM_PROXY_SECRET, data.headers || {});
     return json({ success: true, source: {
       url: data.url,
       proxyUrl,
