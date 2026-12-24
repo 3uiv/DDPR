@@ -321,6 +321,21 @@ button{font:inherit;color:inherit;background:none;border:none;cursor:pointer}
 .ddpr-bar input:focus{border-color:var(--accent);background:rgba(var(--tint),.11)}
 .ddpr-bar .cnt{font-size:11.5px;color:var(--txt-faint);white-space:nowrap}
 .ddpr-scroll{flex:1;overflow:auto;padding:20px 22px 34px}
+.ddprflix-panel{display:grid;gap:16px}
+.df-intro{padding:20px;border:1px solid var(--stroke);border-radius:14px;background:linear-gradient(145deg,rgba(var(--tint),.12),rgba(var(--tint),.025))}
+.df-intro h4{margin:0 0 7px;font-size:20px;font-weight:650}
+.df-intro p{margin:0;color:var(--txt-dim);font-size:13px;line-height:1.6}
+.df-open{margin-top:14px;border:0;border-radius:9px;padding:10px 16px;background:var(--accent);color:white;font:600 13px inherit;cursor:pointer}
+.df-tracker{border:1px solid var(--stroke);border-radius:14px;padding:16px;background:var(--panel)}
+.df-tracker-head{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:12px}
+.df-tracker-head h4{margin:0;font-size:15px;font-weight:650}
+.df-refresh{margin-left:auto;border:1px solid var(--stroke);border-radius:8px;padding:7px 10px;background:transparent;color:var(--txt);cursor:pointer}
+.df-meta,.df-empty,.df-note{font-size:11px;color:var(--txt-faint);line-height:1.5}
+.df-list{display:grid;gap:8px}
+.df-row{display:grid;grid-template-columns:minmax(110px,1.3fr) repeat(3,minmax(65px,.7fr));gap:10px;align-items:center;padding:10px;border:1px solid var(--stroke);border-radius:9px;font-size:12px}
+.df-row strong{font-weight:600;overflow-wrap:anywhere}
+.df-row span{color:var(--txt-dim)}
+@media(max-width:560px){.df-row{grid-template-columns:1fr 1fr}.df-row strong{grid-column:1/-1}}
 .ddpr-hero{margin:0 0 22px}
 .ddpr-hero h1{margin:0;font-size:26px;font-weight:600;letter-spacing:-.4px}
 .ddpr-hero p{margin:6px 0 0;color:var(--txt-dim);font-size:13px;max-width:62ch;line-height:1.6}
@@ -2059,7 +2074,8 @@ const CATS=[
   ["annas-archive.gd","https://annas-archive.gd/"],["annas-archive.pk","https://annas-archive.pk/"],
   ["annas-archive.gl","https://annas-archive.gl/"],["articles.sk","https://articles.sk/"],
   ["1lib.sk","https://1lib.sk/"],["z-library.sk","https://z-library.sk/"],
-  ["z-lib.gd/s","https://z-lib.gd/s/"]]}
+  ["z-lib.gd/s","https://z-lib.gd/s/"]]},
+ {id:"flix",name:"DDPRflix",links:[]}
 ];
 /* DDPR servers (Cloudflare Workers). The browser and the online checks both use this list. */
 const DDPR_SERVERS=[
@@ -2111,6 +2127,7 @@ async function siteStatus(url,servers,dead){
 /* line-art icons for every category — no emoji anywhere in the UI */
 const S=(p,extra="")=>`<svg viewBox="0 0 24 24" ${extra}>${p}</svg>`;
 const CATICON={
+ flix:S('<rect x="3" y="4" width="18" height="16" rx="3"/><path d="m10 8 6 4-6 4Z"/>'),
  find:S('<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/><path d="M5.6 5.6 7.8 7.8M16.2 16.2l2.2 2.2M18.4 5.6l-2.2 2.2M7.8 16.2l-2.2 2.2"/>'),
  davidion:S('<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a15 15 0 0 1 0 18M12 3a15 15 0 0 0 0 18"/>'),
  cinema:S('<rect x="3" y="6" width="13" height="12" rx="2"/><path d="m16 10 5-3v10l-5-3Z"/>'),
@@ -2560,7 +2577,7 @@ function buildDDPR(body){
     <div class="notice"><p style="margin:0">${DISCLAIMER}</p><div class="socials">${SOCIALS}</div></div>`));
 
   CATS.forEach(c=>{
-    const b=el("button","navi",`<em>${CATICON[c.id]}</em>${c.name}<b>${c.links.length}</b>`);
+    const b=el("button","navi",`<em>${CATICON[c.id]}</em>${c.name}<b>${c.id==="flix"?1:c.links.length}</b>`);
     b.addEventListener("click",()=>{
       side.classList.remove("open");
       const t=scroll.querySelector("#sect-"+c.id);
@@ -2571,6 +2588,41 @@ function buildDDPR(body){
     const s=el("section","sect");
     s.id="sect-"+c.id;
     s.innerHTML=`<h3><em>${CATICON[c.id]}</em>${c.name}<b>${c.links.length}</b></h3>`;
+    if(c.id==="flix"){
+      const panel=el("div","ddprflix-panel");
+      panel.innerHTML=`<div class="df-intro"><h4>Introducing DDPRflix</h4><p>Open the DDPRflix streaming app in this workspace. Your DDPR window stays right here.</p><button class="df-open" type="button">Click to Open</button></div>
+        <div class="df-tracker"><div class="df-tracker-head"><h4>High Quality Stream Tracker</h4><button class="df-refresh" type="button">Refresh</button></div><div class="df-meta" aria-live="polite">Loading provider performance…</div><div class="df-list"></div><p class="df-note">Sources are ranked by observed playback success. Rankings require at least 3 playback attempts. Metrics are process-local and reset when the backend restarts.</p></div>`;
+      panel.querySelector(".df-open").addEventListener("click",()=>openApp("flix"));
+      const meta=panel.querySelector(".df-meta"),list=panel.querySelector(".df-list"),refresh=panel.querySelector(".df-refresh");
+      const esc=v=>String(v??"").replace(/[&<>"']/g,ch=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[ch]));
+      const load=async()=>{
+        if(!wrap.isConnected)return;
+        meta.textContent="Refreshing provider performance…";refresh.disabled=true;
+        try{
+          const res=await fetch("https://vyla-backend-production.up.railway.app/diagnostics/providers",{cache:"no-store"});
+          if(!res.ok)throw new Error("HTTP "+res.status);
+          const data=await res.json(),providers=Array.isArray(data.providers)?data.providers:[];
+          providers.sort((a,b)=>{
+            const an=(Number(a.playbackSuccesses)||0)+(Number(a.playbackFailures)||0),bn=(Number(b.playbackSuccesses)||0)+(Number(b.playbackFailures)||0),aq=an>=3,bq=bn>=3;
+            if(aq!==bq)return aq?-1:1;
+            if(aq&&bq)return (Number(b.playbackSuccessRate)||0)-(Number(a.playbackSuccessRate)||0)||(Number(a.avgResolveMs)||Infinity)-(Number(b.avgResolveMs)||Infinity);
+            return bn-an;
+          });
+          list.innerHTML=providers.length?providers.map(p=>{
+            const attempts=(Number(p.playbackSuccesses)||0)+(Number(p.playbackFailures)||0),qualified=attempts>=3;
+            const rate=qualified?Math.round((Number(p.playbackSuccessRate)||0)*100)+"%":"Early data";
+            const resolve=p.avgResolveMs!==null&&p.avgResolveMs!==undefined&&Number.isFinite(Number(p.avgResolveMs))?Math.round(Number(p.avgResolveMs))+" ms":"—";
+            return `<div class="df-row"><strong>${esc(p.label||p.key||"Unknown source")}</strong><span>${rate}</span><span>${attempts} plays</span><span>Resolve: ${resolve}</span></div>`;
+          }).join(""):'<div class="df-empty">No provider performance data has been reported yet.</div>';
+          const ranked=providers.filter(p=>(Number(p.playbackSuccesses)||0)+(Number(p.playbackFailures)||0)>=3).length;
+          meta.textContent=`${ranked} ranked sources · Updated ${new Date(data.generatedAt||Date.now()).toLocaleTimeString()}`;
+        }catch(err){list.innerHTML='<div class="df-empty">Provider tracker is currently unavailable. Try refreshing in a moment.</div>';meta.textContent="Could not load provider diagnostics."}
+        finally{refresh.disabled=false}
+      };
+      refresh.addEventListener("click",load);load();
+      const timer=setInterval(()=>{if(!wrap.isConnected){clearInterval(timer);return}if(!document.hidden)load()},30000);
+      s.appendChild(panel);scroll.appendChild(s);return;
+    }
     const tiles=el("div","tiles");
     c.links.forEach(([label,href,dl])=>{
       const a=el("a","tile",`<span class="fav">${label.replace(/^www\./,"")[0]}</span><span>${label}</span>
