@@ -107,10 +107,91 @@ function getValidCandidates(streams, source) {
     }));
 }
 
+
+const BACKEND_PUBLIC_URL = (process.env.BACKEND_PUBLIC_URL || 'https://vyla-backend-production.up.railway.app').replace(/\/+$/, '');
+function providerConfig(sourceKey) {
+    return sdk?.getSources(true).find(item => item.key === sourceKey) || null;
+}
+function providerAllowsUrl(source, rawUrl) {
+    let parsed;
+    try { parsed = new URL(rawUrl); } catch { return false; }
+    if (!['https:', 'http:'].includes(parsed.protocol)) return false;
+    if (parsed.username || parsed.password || ['localhost', '127.0.0.1', '::1'].includes(parsed.hostname)) return false;
+    const rules = Array.isArray(source?.cdnHeaders) ? source.cdnHeaders : [];
+    return rules.some(rule => {
+        try { rule.pattern.lastIndex = 0; return rule.pattern.test(parsed.hostname) || rule.pattern.test(parsed.href); }
+        catch { return false; }
+    });
+}
+function proxyUrlFor(sourceKey, target) {
+    return BACKEND_PUBLIC_URL + '/stream/' + encodeURIComponent(sourceKey) + '?url=' + encodeURIComponent(target);
+}
+function rewriteHlsPlaylist(text, baseUrl, sourceKey) {
+    const rewrite = value => {
+        try {
+            const absolute = new URL(value, baseUrl).href;
+            return proxyUrlFor(sourceKey, absolute);
+        } catch { return value; }
+    };
+    return text.split(/\r?\n/).map(line => {
+        const trimmed = line.trim();
+        if (!trimmed) return line;
+        if (trimmed.startsWith('#')) {
+            return line.replace(/URI="([^"]+)"/g, (_m, uri) => 'URI="' + rewrite(uri) + '"');
+        }
+        return rewrite(trimmed);
+    }).join('\n');
+}
+app.get('/stream/:sourceKey', async (req, res) => {
+    const source = providerConfig(req.params.sourceKey);
+    const target = String(req.query.url || '');
+    if (!source || !providerAllowsUrl(source, target)) return res.status(403).json({ error: 'Stream host is not authorized for this provider.' });
+    try {
+        const headers = { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/131.0.0.0 Safari/537.36' };
+        const candidateHeaders = source.cdnHeaders?.find(rule => { try { rule.pattern.lastIndex = 0; return rule.pattern.test(target); } catch { return false; } })?.headers || {};
+        for (const [key, value] of Object.entries(candidateHeaders)) {
+            if (typeof value === 'string' && !['host', 'content-length'].includes(key.toLowerCase())) headers[key] = value;
+        }
+        if (req.headers.range) headers.Range = req.headers.range;
+        const upstream = await fetch(target, { headers, redirect: 'follow', signal: AbortSignal.timeout(20000) });
+        if (!providerAllowsUrl(source, upstream.url)) return res.status(403).end('Redirected stream host is not authorized.');
+        const contentType = upstream.headers.get('content-type') || '';
+        const isPlaylist = /mpegurl/i.test(contentType) || /\.m3u8(?:$|[?#])/i.test(upstream.url);
+        res.status(upstream.status);
+        for (const name of ['content-type', 'content-length', 'content-range', 'accept-ranges', 'last-modified', 'etag']) {
+            const value = upstream.headers.get(name);
+            if (value && !(isPlaylist && name === 'content-length')) res.setHeader(name, value);
+        }
+        res.setHeader('Access-Control-Allow-Origin', '*');
+        res.setHeader('Cache-Control', 'no-store');
+        if (isPlaylist && upstream.ok) {
+            const body = await upstream.text();
+            res.type('application/vnd.apple.mpegurl').send(rewriteHlsPlaylist(body, upstream.url, source.key));
+            return;
+        }
+        if (!upstream.body) return res.end();
+        const reader = upstream.body.getReader();
+        try {
+            while (true) {
+                const { done, value } = await reader.read();
+                if (done) break;
+                if (!res.write(Buffer.from(value))) await new Promise(resolve => res.once('drain', resolve));
+            }
+            res.end();
+        } finally { reader.releaseLock(); }
+    } catch (error) {
+        if (!res.headersSent) res.status(502).json({ error: 'Upstream stream request failed.', detail: error?.message || 'Unknown error' });
+        else res.destroy(error);
+    }
+});
+
 function responseFor(best, orderedSources) {
     const { candidate: selected, source, quality } = best;
     return {
-        url: selected.url,
+        url: (selected.type || best.streams?.type || 'hls') === 'hls' && providerAllowsUrl(source, selected.url)
+            ? proxyUrlFor(source.key, selected.url)
+            : selected.url,
+        originalUrl: selected.url,
         type: selected.type || best.streams?.type || 'hls',
         source: selected.server || best.streams?.server || source.label || source.key,
         sourceKey: source.key,
