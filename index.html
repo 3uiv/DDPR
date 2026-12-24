@@ -5895,12 +5895,36 @@ function buildFlix(body,node){
   const MORE='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="m6 9 6 6 6-6"/></svg>';
 
   /* ---------- data ---------- */
-  const cache=new Map();
+  // Small TTL/LRU cache: keep browsing snappy without serving stale catalog data
+  // forever. In-flight requests are shared so repeated UI actions do not duplicate
+  // the same TMDB request.
+  const cache=new Map(),inflight=new Map();
+  const API_CACHE_LIMIT=120,API_CACHE_TTL=5*60*1000,SEARCH_CACHE_TTL=60*1000;
+  function cacheGet(key){
+    const entry=cache.get(key);
+    if(!entry)return null;
+    if(entry.expiresAt<=Date.now()){cache.delete(key);return null;}
+    cache.delete(key);cache.set(key,entry);
+    return entry.value;
+  }
+  function cacheSet(key,value,ttl){
+    cache.delete(key);cache.set(key,{value,expiresAt:Date.now()+ttl});
+    while(cache.size>API_CACHE_LIMIT)cache.delete(cache.keys().next().value);
+  }
   async function api(p){
-    if(cache.has(p))return cache.get(p);
-    const r=await fetch(worker()+"/tmdb"+p);
-    if(!r.ok)throw new Error("HTTP "+r.status);
-    const j=await r.json();cache.set(p,j);return j;
+    const url=worker()+"/tmdb"+p,key=url;
+    const cached=cacheGet(key);if(cached!==null)return cached;
+    if(inflight.has(key))return inflight.get(key);
+    const request=(async()=>{
+      const r=await fetch(url);
+      if(!r.ok)throw new Error("HTTP "+r.status);
+      const j=await r.json();
+      cacheSet(key,j,p.startsWith("/search/")?SEARCH_CACHE_TTL:API_CACHE_TTL);
+      return j;
+    })();
+    inflight.set(key,request);
+    try{return await request}
+    finally{if(inflight.get(key)===request)inflight.delete(key)}
   }
   const norm=(r,ft)=>({id:r.id,type:r.media_type||ft||(r.title?"movie":"tv"),title:r.title||r.name||"",bd:r.backdrop_path,po:r.poster_path,ov:r.overview||"",yr:(r.release_date||r.first_air_date||"").slice(0,4),va:r.vote_average||0});
   const ok=r=>r.media_type!=="person"&&(r.backdrop_path||r.poster_path);
@@ -5982,7 +6006,7 @@ function buildFlix(body,node){
   function showErr(e){
     main.innerHTML=`<div class="fx-err"><h2>Can't reach the DDPRflix Worker</h2><p>The app loads titles through your Cloudflare Worker. Paste its address below (or deploy it first using the steps that came with this app).</p>
       <input class="fx-wi" value="${esc(worker())}" spellcheck="false"><button class="fx-b pl"><span>Save &amp; retry</span></button><small>${esc(e&&e.message||e)}</small></div>`;
-    main.querySelector(".pl").onclick=()=>{const v=main.querySelector(".fx-wi").value.trim();if(/^https?:\/\//i.test(v)){store.set("flixWorker",v);cache.clear();show(tab)}};
+    main.querySelector(".pl").onclick=()=>{const v=main.querySelector(".fx-wi").value.trim();if(/^https?:\/\//i.test(v)){store.set("flixWorker",v);cache.clear();inflight.clear();show(tab)}};
   }
 
   /* ---------- pages ---------- */
