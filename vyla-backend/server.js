@@ -4,7 +4,7 @@ import VylaSDK from './sdk/src/sdk.js';
 import pg from 'pg';
 
 const { Pool } = pg;
-const db = process.env.DATABASE_URL ? new Pool({
+let db = process.env.DATABASE_URL ? new Pool({
     connectionString: process.env.DATABASE_URL,
     ssl: process.env.PGSSL === 'disable' ? false : { rejectUnauthorized: false },
     max: 5, idleTimeoutMillis: 30000, connectionTimeoutMillis: 10000,
@@ -490,7 +490,15 @@ app.get('/sources', (_req, res) => {
     res.json({ defaultSource: DEFAULT_SOURCE, sources: sdk.getSources(true).map(({ key, label, dedicated }) => ({ key, label, dedicated: Boolean(dedicated) })) });
 });
 
-initHealthStore().then(initSDK).then(() => {
+// A temporary PostgreSQL outage must not prevent playback from starting.
+// Continue in process-local mode and expose persistence=false until redeployed/restarted.
+initHealthStore().catch(async err => {
+    console.error('Persistent provider history unavailable; starting in degraded mode:', err?.message || err);
+    if (db) {
+        try { await db.end(); } catch {}
+        db = null;
+    }
+}).then(initSDK).then(() => {
     app.listen(PORT, () => {
         console.log(`Vyla Service running on port ${PORT}`);
     });
