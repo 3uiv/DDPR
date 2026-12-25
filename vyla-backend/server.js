@@ -1,6 +1,14 @@
 import express from 'express';
 import cors from 'cors';
 import VylaSDK from './sdk/src/sdk.js';
+import pg from 'pg';
+
+const { Pool } = pg;
+const db = process.env.DATABASE_URL ? new Pool({
+    connectionString: process.env.DATABASE_URL,
+    ssl: process.env.PGSSL === 'disable' ? false : { rejectUnauthorized: false },
+    max: 5, idleTimeoutMillis: 30000, connectionTimeoutMillis: 10000,
+}) : null;
 
 const app = express();
 app.use(cors());
@@ -16,9 +24,8 @@ const CONFIG = {
 
 let sdk;
 
-// In-memory provider health. Playback reports come from the player after media
-// actually starts (or fails), so a URL resolving successfully is not mistaken
-// for a stream that genuinely plays. Stats reset when this service restarts.
+// Shared provider health. PostgreSQL is the source of truth; the Map is a hot cache.
+// Every DDPRflix host must report to this same backend to share one global history.
 const providerHealth = new Map();
 function healthFor(key) {
     if (!providerHealth.has(key)) providerHealth.set(key, {
@@ -27,12 +34,49 @@ function healthFor(key) {
     });
     return providerHealth.get(key);
 }
+async function initHealthStore() {
+    if (!db) {
+        console.warn('DATABASE_URL is not configured; provider metrics are process-local and will reset on restart.');
+        return;
+    }
+    await db.query(`CREATE TABLE IF NOT EXISTS provider_health (
+        provider_key TEXT PRIMARY KEY,
+        resolve_successes BIGINT NOT NULL DEFAULT 0,
+        resolve_failures BIGINT NOT NULL DEFAULT 0,
+        playback_successes BIGINT NOT NULL DEFAULT 0,
+        playback_failures BIGINT NOT NULL DEFAULT 0,
+        avg_resolve_ms DOUBLE PRECISION NOT NULL DEFAULT 0,
+        last_quality TEXT,
+        last_seen TIMESTAMPTZ
+    )`);
+    const { rows } = await db.query('SELECT * FROM provider_health');
+    for (const row of rows) providerHealth.set(row.provider_key, {
+        resolveSuccesses: Number(row.resolve_successes), resolveFailures: Number(row.resolve_failures),
+        playbackSuccesses: Number(row.playback_successes), playbackFailures: Number(row.playback_failures),
+        avgResolveMs: Number(row.avg_resolve_ms), lastQuality: row.last_quality,
+        lastSeen: row.last_seen ? new Date(row.last_seen).toISOString() : null
+    });
+    console.log(`Loaded persistent health history for ${rows.length} providers.`);
+}
+async function persistResolve(key, ok, elapsedMs, quality = null) {
+    if (!db) return;
+    await db.query(`INSERT INTO provider_health (provider_key, resolve_successes, resolve_failures, avg_resolve_ms, last_quality, last_seen)
+        VALUES ($1, $2, $3, $4, $5, NOW())
+        ON CONFLICT (provider_key) DO UPDATE SET
+        resolve_successes = provider_health.resolve_successes + EXCLUDED.resolve_successes,
+        resolve_failures = provider_health.resolve_failures + EXCLUDED.resolve_failures,
+        avg_resolve_ms = CASE WHEN provider_health.avg_resolve_ms = 0 THEN EXCLUDED.avg_resolve_ms
+            ELSE provider_health.avg_resolve_ms * 0.8 + EXCLUDED.avg_resolve_ms * 0.2 END,
+        last_quality = COALESCE(EXCLUDED.last_quality, provider_health.last_quality), last_seen = NOW()`,
+        [key, ok ? 1 : 0, ok ? 0 : 1, elapsedMs, quality ? String(quality).slice(0, 24) : null]);
+}
 function recordResolve(key, ok, elapsedMs, quality = null) {
     const h = healthFor(key);
     if (ok) h.resolveSuccesses++; else h.resolveFailures++;
     h.avgResolveMs = h.avgResolveMs ? h.avgResolveMs * 0.8 + elapsedMs * 0.2 : elapsedMs;
     if (quality) h.lastQuality = String(quality).slice(0, 24);
     h.lastSeen = new Date().toISOString();
+    persistResolve(key, ok, elapsedMs, quality).catch(error => console.error('Could not persist provider resolve metric:', error.message));
 }
 function healthScore(key) {
     const h = healthFor(key);
@@ -387,7 +431,7 @@ const DEFAULT_SOURCE = process.env.VYLA_SOURCE_KEY || 'vidlink';
 
 app.get('/health', (_req, res) => res.status(sdk ? 200 : 503).json({ status: sdk ? 'healthy' : 'starting', service: 'vyla-backend', sdkReady: Boolean(sdk) }));
 
-app.post('/provider-report', (req, res) => {
+app.post('/provider-report', async (req, res) => {
     const key = typeof req.body?.sourceKey === 'string' ? req.body.sourceKey.trim().slice(0, 100) : '';
     const outcome = req.body?.outcome;
     if (!key || !['playback-success', 'playback-failure'].includes(outcome)) {
@@ -397,10 +441,23 @@ app.post('/provider-report', (req, res) => {
         return res.status(400).json({ error: 'Unknown playback source.' });
     }
     const h = healthFor(key);
-    if (outcome === 'playback-success') h.playbackSuccesses++;
-    else h.playbackFailures++;
+    const success = outcome === 'playback-success';
+    if (success) h.playbackSuccesses++; else h.playbackFailures++;
     h.lastSeen = new Date().toISOString();
-    res.json({ ok: true });
+    if (db) {
+        try {
+            await db.query(`INSERT INTO provider_health (provider_key, playback_successes, playback_failures, last_seen)
+                VALUES ($1, $2, $3, NOW()) ON CONFLICT (provider_key) DO UPDATE SET
+                playback_successes = provider_health.playback_successes + EXCLUDED.playback_successes,
+                playback_failures = provider_health.playback_failures + EXCLUDED.playback_failures, last_seen = NOW()`,
+                [key, success ? 1 : 0, success ? 0 : 1]);
+        } catch (error) {
+            if (success) h.playbackSuccesses--; else h.playbackFailures--;
+            console.error('Could not persist playback report:', error.message);
+            return res.status(503).json({ error: 'Provider report could not be saved.' });
+        }
+    }
+    res.json({ ok: true, persistent: Boolean(db) });
 });
 
 app.get('/diagnostics/providers', (_req, res) => {
@@ -417,7 +474,7 @@ app.get('/diagnostics/providers', (_req, res) => {
             lastSeen: h.lastSeen
         };
     });
-    res.set('Cache-Control', 'no-store').json({ generatedAt: new Date().toISOString(), note: 'Process-local metrics; reset when the service restarts.', providers: rows });
+    res.set('Cache-Control', 'no-store').json({ generatedAt: new Date().toISOString(), persistent: Boolean(db), scope: 'shared-backend', note: db ? 'Persistent shared provider history.' : 'Process-local metrics; configure DATABASE_URL for persistence.', providers: rows });
 });
 
 app.get('/sources', (_req, res) => {
@@ -425,7 +482,7 @@ app.get('/sources', (_req, res) => {
     res.json({ defaultSource: DEFAULT_SOURCE, sources: sdk.getSources(true).map(({ key, label, dedicated }) => ({ key, label, dedicated: Boolean(dedicated) })) });
 });
 
-initSDK().then(() => {
+initHealthStore().then(initSDK).then(() => {
     app.listen(PORT, () => {
         console.log(`Vyla Service running on port ${PORT}`);
     });

@@ -1,0 +1,19 @@
+DDPR playback direct-to-proxy fallback
+
+FILES TO REPLACE
+- ddprflix-api/src/index.js
+- index.html (site root)
+
+IMPORTANT CLOUDFLARE SETUP
+The proxy uses signed, short-lived URLs so the Worker cannot be abused as an unrestricted public proxy. Before deploying the ddprflix-api Worker, add a Worker secret named STREAM_PROXY_SECRET. Use a long random value (at least 32 characters). In the Cloudflare dashboard: Workers & Pages > ddprflix-api > Settings > Variables and Secrets > Add > Secret. Do not put the secret in GitHub or wrangler.jsonc.
+
+HOW IT WORKS
+1. The player tries the original source URL first.
+2. If native video playback or HLS.js reports a fatal load error, it retries once through the signed Cloudflare proxy URL.
+3. HLS playlists are rewritten so nested playlists, segments, encryption keys and initialization maps also pass through the proxy. Range and If-Range headers are forwarded for seeking.
+4. If both attempts fail, the player reports the error and the user can choose another source.
+
+NOTES
+- This fallback addresses browser CORS and redirect/transport issues. It cannot repair a source that has no audio track, uses an unsupported audio codec, or requires provider-specific headers that the source adapter does not expose.
+- Keep the VYLA_WORKER_URL Worker variable as it is today.
+- Deploy the Cloudflare Worker after adding STREAM_PROXY_SECRET, then publish the updated index.html to the frontend.

@@ -1,0 +1,14 @@
+DDPR AUDIO SILENT-STREAM FIX
+
+What changed:
+- HLS audio renditions are now selected deterministically: saved language first, then the provider's default/autoselect rendition, then the first available rendition.
+- The player reports which audio language/codec it selected when HLS exposes that metadata.
+- Audio-segment load errors are detected; repeated or fatal audio-fragment failures trigger the existing recovery path.
+- In Chromium browsers that expose webkitAudioDecodedByteCount, DDPR waits for decoded audio data before marking a provider successful. If video plays but no audio is decoded, Auto mode treats the source as failed and uses the existing proxy/next-provider fallback.
+- Manual source behavior is preserved: a silent manually selected source does not start a fresh automatic provider sweep.
+
+Testing:
+- Inline JavaScript syntax checked with Node.
+- Backend JavaScript syntax checked with Node.
+- ZIP integrity checked.
+- Live playback/audio behavior still requires testing in the browser.

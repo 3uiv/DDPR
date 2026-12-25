@@ -1,0 +1,13 @@
+DDPR QUALITY + PROVIDER RELIABILITY UPDATE
+
+Backend: vyla-backend/server.js
+
+- Automatic mode checks enabled providers in a bounded worker pool (default 32 concurrent; configurable with QUALITY_SCAN_CONCURRENCY, 4–32).
+- Provider request timeout defaults to 7 seconds (configurable with SOURCE_TIMEOUT_MS, minimum 3 seconds).
+- Explicit resolution metadata is ranked from 2160p/4K down through 1440p, 1080p, 720p and lower resolutions.
+- Real player playback success/failure reports influence future automatic choices. Quality remains important, but a provider with a proven playback-failure history is penalized.
+- Provider resolution reliability and response time break ties.
+- Manual server selection and existing fallback behavior are preserved.
+- GET /diagnostics/providers exposes aggregate process-local provider health. Metrics reset when Railway restarts.
+
+The player reports only the provider key and playback outcome. It does not send the title ID or watch history.
