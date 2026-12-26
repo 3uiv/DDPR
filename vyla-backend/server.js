@@ -355,8 +355,10 @@ app.get('/resolve/:type/:id', async (req, res) => {
             }
         }
     } else {
-        // Scan concurrently, but cap total request time so slow providers cannot
-        // hold up playback after a usable stream has already been found.
+        // Resolve providers concurrently. Give the quality-first scan a short
+        // discovery window, then start playback with the best candidate found.
+        // Remaining provider checks continue in the background and still update
+        // the shared health history; they never interrupt an active stream.
         const results = new Array(orderedSources.length);
         let nextIndex = 0;
         let scanExpired = false;
@@ -391,20 +393,31 @@ app.get('/resolve/:type/:id', async (req, res) => {
             Array.from({ length: Math.min(QUALITY_SCAN_CONCURRENCY, orderedSources.length) }, worker)
         );
         const scanDeadlineMs = Math.max(5000, Number(process.env.QUALITY_SCAN_DEADLINE_MS) || 15000);
+        const fastResponseWindowMs = Math.min(8000, Math.max(1000, Number(process.env.QUALITY_FAST_RESPONSE_MS) || 3500));
         let deadlineTimer;
-        const scanOutcome = await Promise.race([
-            workersPromise.then(() => 'complete'),
-            new Promise(resolve => {
-                deadlineTimer = setTimeout(() => {
-                    scanExpired = true;
-                    resolve('deadline');
-                }, scanDeadlineMs);
-            }),
-        ]);
-        clearTimeout(deadlineTimer);
-        if (scanOutcome === 'deadline') {
+        const deadlinePromise = new Promise(resolve => {
+            deadlineTimer = setTimeout(() => {
+                scanExpired = true;
+                resolve('deadline');
+            }, scanDeadlineMs);
+        });
+        const scanFinished = workersPromise.then(() => 'complete');
+        const fastWindow = new Promise(resolve => setTimeout(() => resolve('fast-window'), fastResponseWindowMs));
+        let scanOutcome = await Promise.race([scanFinished, fastWindow, deadlinePromise]);
+
+        // If the first window found nothing, keep looking rather than returning
+        // an avoidable failure. If it found a candidate, return it promptly and
+        // let the bounded scan finish in the background.
+        if (scanOutcome === 'fast-window' && !results.some(Boolean)) {
+            scanOutcome = await Promise.race([scanFinished, deadlinePromise]);
+        }
+        if (scanOutcome === 'complete') {
+            clearTimeout(deadlineTimer);
+        } else if (scanOutcome === 'deadline') {
             scanExpired = true;
             console.warn(`Automatic source scan reached ${scanDeadlineMs}ms deadline for ${type} ${id}; selecting from results found so far.`);
+        } else if (scanOutcome === 'fast-window') {
+            console.log(`Starting playback from the best candidate found within ${fastResponseWindowMs}ms; remaining provider checks continue in the background.`);
         }
         const validResults = results.filter(Boolean);
         if (validResults.length) {
