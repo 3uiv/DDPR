@@ -4,7 +4,7 @@ import VylaSDK from './sdk/src/sdk.js';
 import pg from 'pg';
 
 const { Pool } = pg;
-const db = process.env.DATABASE_URL ? new Pool({
+let db = process.env.DATABASE_URL ? new Pool({
     connectionString: process.env.DATABASE_URL,
     ssl: process.env.PGSSL === 'disable' ? false : { rejectUnauthorized: false },
     max: 5, idleTimeoutMillis: 30000, connectionTimeoutMillis: 10000,
@@ -313,10 +313,21 @@ app.get('/resolve/:type/:id', async (req, res) => {
             ...availableSources.filter(source => source.key === requestedSource),
             ...availableSources.filter(source => source.key !== requestedSource),
           ]
-        : [
-            ...availableSources.filter(source => source.key === DEFAULT_SOURCE),
-            ...availableSources.filter(source => source.key !== DEFAULT_SOURCE),
-          ];
+        : [...availableSources].sort((a, b) => {
+            // Check providers with a proven high-quality history earlier, so
+            // the fixed scan deadline is spent on the most promising sources.
+            // This changes scan order only; it never removes a provider.
+            const ah = healthScore(a.key), bh = healthScore(b.key);
+            const aq = qualityRank({ quality: providerHealth.get(a.key)?.lastQuality }, null);
+            const bq = qualityRank({ quality: providerHealth.get(b.key)?.lastQuality }, null);
+            if (bq !== aq) return bq - aq;
+            if (bh.playbackRate !== ah.playbackRate) return bh.playbackRate - ah.playbackRate;
+            if (bh.resolveRate !== ah.resolveRate) return bh.resolveRate - ah.resolveRate;
+            if (ah.avgResolveMs !== bh.avgResolveMs) return ah.avgResolveMs - bh.avgResolveMs;
+            if (a.key === DEFAULT_SOURCE) return -1;
+            if (b.key === DEFAULT_SOURCE) return 1;
+            return 0;
+        });
 
     const failures = [];
     console.log(`Resolving ${type} ${id}; mode: ${requestedSource ? 'manual' : 'quality-auto'}; preferred: ${requestedSource || DEFAULT_SOURCE}; excluded: ${[...excludedSources].join(',') || 'none'}; candidates: ${orderedSources.length}`);
@@ -419,15 +430,12 @@ app.get('/resolve/:type/:id', async (req, res) => {
         }
         const validResults = results.filter(Boolean);
         if (validResults.length) {
-            // Stable tie-break: retain the provider's existing preference order.
+            // Quality-first selection: a verified higher resolution always
+            // outranks a lower one. Reliability and speed break quality ties.
             validResults.sort((a, b) => {
-                const ah = healthScore(a.source.key), bh = healthScore(b.source.key);
-                // Resolution remains the main target, but a provider with a
-                // proven playback-failure history is penalized proportionally.
-                const aQualityScore = a.rank * ah.playbackRate;
-                const bQualityScore = b.rank * bh.playbackRate;
-                if (bQualityScore !== aQualityScore) return bQualityScore - aQualityScore;
                 if (b.rank !== a.rank) return b.rank - a.rank;
+                const ah = healthScore(a.source.key), bh = healthScore(b.source.key);
+                if (bh.playbackRate !== ah.playbackRate) return bh.playbackRate - ah.playbackRate;
                 if (bh.resolveRate !== ah.resolveRate) return bh.resolveRate - ah.resolveRate;
                 if (ah.avgResolveMs !== bh.avgResolveMs) return ah.avgResolveMs - bh.avgResolveMs;
                 return orderedSources.indexOf(a.source) - orderedSources.indexOf(b.source);
@@ -504,7 +512,15 @@ app.get('/sources', (_req, res) => {
     res.json({ defaultSource: DEFAULT_SOURCE, sources: sdk.getSources(true).map(({ key, label, dedicated }) => ({ key, label, dedicated: Boolean(dedicated) })) });
 });
 
-initHealthStore().then(initSDK).then(() => {
+// A temporary PostgreSQL outage must not prevent playback from starting.
+// Continue in process-local mode and expose persistence=false until redeployed/restarted.
+initHealthStore().catch(async err => {
+    console.error('Persistent provider history unavailable; starting in degraded mode:', err?.message || err);
+    if (db) {
+        try { await db.end(); } catch {}
+        db = null;
+    }
+}).then(initSDK).then(() => {
     app.listen(PORT, () => {
         console.log(`Vyla Service running on port ${PORT}`);
     });
