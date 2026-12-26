@@ -4,7 +4,7 @@ import VylaSDK from './sdk/src/sdk.js';
 import pg from 'pg';
 
 const { Pool } = pg;
-let db = process.env.DATABASE_URL ? new Pool({
+const db = process.env.DATABASE_URL ? new Pool({
     connectionString: process.env.DATABASE_URL,
     ssl: process.env.PGSSL === 'disable' ? false : { rejectUnauthorized: false },
     max: 5, idleTimeoutMillis: 30000, connectionTimeoutMillis: 10000,
@@ -97,9 +97,9 @@ async function initSDK() {
     }
 }
 
-// Quality- and reliability-aware source resolution. Auto mode samples enabled
-// providers in a bounded worker pool, then ranks explicit resolution metadata
-// alongside observed playback success. Manual source mode stays unchanged.
+// Quality- and reliability-aware source resolution. Auto mode attempts providers
+// sequentially in their learned best-to-worst order. Manual source mode keeps
+// the user's selected provider first, with the existing fallback behavior.
 const withTimeout = (promise, ms, label) => new Promise((resolve, reject) => {
     const timer = setTimeout(() => reject(new Error(`${label} timed out after ${ms}ms`)), ms);
     Promise.resolve(promise).then(
@@ -112,10 +112,6 @@ const SOURCE_TIMEOUT_MS = Math.max(3000, Number(process.env.SOURCE_TIMEOUT_MS) |
 // Respect each provider's configured timeout. Several resolvers (including CNO)
 // perform multiple sequential requests and cannot finish inside the old 7s cap.
 const sourceTimeoutMs = source => Math.max(SOURCE_TIMEOUT_MS, Number(source?.timeout) || SOURCE_TIMEOUT_MS);
-const QUALITY_SCAN_CONCURRENCY = Math.min(32, Math.max(4, Number(process.env.QUALITY_SCAN_CONCURRENCY) || 32));
-// Return a usable candidate quickly when one is available, while the remaining
-// provider workers continue collecting quality and reliability data.
-const QUALITY_FAST_RESPONSE_MS = Math.min(8000, Math.max(1000, Number(process.env.QUALITY_FAST_RESPONSE_MS) || 3500));
 
 function qualityRank(candidate, streams) {
     const raw = [candidate?.quality, candidate?.resolution, candidate?.height,
@@ -129,6 +125,25 @@ function qualityRank(candidate, streams) {
     if (/\b(full\s*hd|fhd)\b/.test(raw)) return 1080;
     if (/\b(hd)\b/.test(raw)) return 720;
     return 0; // Unknown is never presented as a verified resolution.
+}
+
+function rankSourcesByHealth(sources) {
+    return sources.map((source, index) => {
+        const health = healthScore(source.key);
+        const historicalQuality = qualityRank({ quality: providerHealth.get(source.key)?.lastQuality }, null);
+        return { source, index, health, historicalQuality };
+    }).sort((a, b) => {
+        // Preserve the existing quality/reliability weighting, but apply it
+        // before resolution so the strongest known provider is attempted first.
+        const aQualityScore = a.historicalQuality * a.health.playbackRate;
+        const bQualityScore = b.historicalQuality * b.health.playbackRate;
+        if (bQualityScore !== aQualityScore) return bQualityScore - aQualityScore;
+        if (b.historicalQuality !== a.historicalQuality) return b.historicalQuality - a.historicalQuality;
+        if (b.health.playbackRate !== a.health.playbackRate) return b.health.playbackRate - a.health.playbackRate;
+        if (b.health.resolveRate !== a.health.resolveRate) return b.health.resolveRate - a.health.resolveRate;
+        if (a.health.avgResolveMs !== b.health.avgResolveMs) return a.health.avgResolveMs - b.health.avgResolveMs;
+        return a.index - b.index;
+    }).map(item => item.source);
 }
 
 function getValidCandidates(streams, source) {
@@ -308,141 +323,48 @@ app.get('/resolve/:type/:id', async (req, res) => {
     const excludedSources = new Set(String(req.query.exclude || '').split(',').map(key => key.trim()).filter(Boolean));
     const enabledSources = sdk.getSources(true);
     const availableSources = enabledSources.filter(source => !excludedSources.has(source.key));
-    const orderedSources = requestedSource
+    const preferredOrder = requestedSource
         ? [
             ...availableSources.filter(source => source.key === requestedSource),
             ...availableSources.filter(source => source.key !== requestedSource),
           ]
-        : [...availableSources].sort((a, b) => {
-            // Check providers with a proven high-quality history earlier, so
-            // the fixed scan deadline is spent on the most promising sources.
-            // This changes scan order only; it never removes a provider.
-            const ah = healthScore(a.key), bh = healthScore(b.key);
-            const aq = qualityRank({ quality: providerHealth.get(a.key)?.lastQuality }, null);
-            const bq = qualityRank({ quality: providerHealth.get(b.key)?.lastQuality }, null);
-            if (bq !== aq) return bq - aq;
-            if (bh.playbackRate !== ah.playbackRate) return bh.playbackRate - ah.playbackRate;
-            if (bh.resolveRate !== ah.resolveRate) return bh.resolveRate - ah.resolveRate;
-            if (ah.avgResolveMs !== bh.avgResolveMs) return ah.avgResolveMs - bh.avgResolveMs;
-            if (a.key === DEFAULT_SOURCE) return -1;
-            if (b.key === DEFAULT_SOURCE) return 1;
-            return 0;
-        });
+        : rankSourcesByHealth(availableSources);
+    const orderedSources = preferredOrder;
 
     const failures = [];
     console.log(`Resolving ${type} ${id}; mode: ${requestedSource ? 'manual' : 'quality-auto'}; preferred: ${requestedSource || DEFAULT_SOURCE}; excluded: ${[...excludedSources].join(',') || 'none'}; candidates: ${orderedSources.length}`);
 
-    // A user-selected provider remains authoritative: use it first and return
-    // as soon as it yields a playable URL, preserving manual source semantics.
-    if (requestedSource) {
-        for (const source of orderedSources) {
-            const sourceStarted = Date.now();
-            try {
-                const streams = await withTimeout(sdk.getStream(source.key, id, season, episode), sourceTimeoutMs(source), `Source ${source.key}`);
-                const candidates = getValidCandidates(streams, source);
-                if (!candidates.length) {
-                    recordResolve(source.key, false, Date.now() - sourceStarted);
-                    failures.push({ source: source.key, reason: 'No valid HTTP media URL returned' });
-                    continue;
-                }
-                const best = candidates.sort((a, b) => b.rank - a.rank)[0];
-                best.streams = streams;
-                recordResolve(source.key, true, Date.now() - sourceStarted, best.quality);
-                console.log(`Resolved ${type} ${id} using ${source.key} (${best.quality || 'quality unknown'})`);
-                return res.json(responseFor(best, orderedSources));
-            } catch (error) {
-                const reason = error?.message || 'Unknown source error';
+    // Try exactly one provider at a time. In automatic mode orderedSources is
+    // the learned best-to-worst ranking; in manual mode the requested provider
+    // remains first, followed by fallback providers in their configured order.
+    for (let index = 0; index < orderedSources.length; index++) {
+        const source = orderedSources[index];
+        const sourceStarted = Date.now();
+        try {
+            console.log(`Trying source ${index + 1}/${orderedSources.length}: ${source.key} (${requestedSource ? 'manual/fallback' : 'ranked auto'})`);
+            const streams = await withTimeout(
+                sdk.getStream(source.key, id, season, episode),
+                sourceTimeoutMs(source),
+                `Source ${source.key}`
+            );
+            const candidates = getValidCandidates(streams, source);
+            if (!candidates.length) {
                 recordResolve(source.key, false, Date.now() - sourceStarted);
-                failures.push({ source: source.key, reason });
-                console.warn(`Source ${source.key} failed for ${id}: ${reason}`);
+                failures.push({ source: source.key, reason: 'No valid HTTP media URL returned' });
+                console.warn(`Source ${source.key} returned no valid media URL; trying the next ranked source.`);
+                continue;
             }
-        }
-    } else {
-        // Scan concurrently, but cap total request time so slow providers cannot
-        // hold up playback after a usable stream has already been found.
-        const results = new Array(orderedSources.length);
-        let nextIndex = 0;
-        let scanExpired = false;
-        const worker = async () => {
-            while (!scanExpired) {
-                const index = nextIndex++;
-                if (index >= orderedSources.length) return;
-                const source = orderedSources[index];
-                const sourceStarted = Date.now();
-                try {
-                    const streams = await withTimeout(sdk.getStream(source.key, id, season, episode), sourceTimeoutMs(source), `Source ${source.key}`);
-                    const candidates = getValidCandidates(streams, source);
-                    if (!candidates.length) {
-                        recordResolve(source.key, false, Date.now() - sourceStarted);
-                        failures.push({ source: source.key, reason: 'No valid HTTP media URL returned' });
-                        continue;
-                    }
-                    const best = candidates.sort((a, b) => b.rank - a.rank)[0];
-                    best.streams = streams;
-                    recordResolve(source.key, true, Date.now() - sourceStarted, best.quality);
-                    results[index] = best;
-                    console.log(`Quality candidate ${source.key}: ${best.quality || 'unknown'}`);
-                } catch (error) {
-                    const reason = error?.message || 'Unknown source error';
-                    recordResolve(source.key, false, Date.now() - sourceStarted);
-                    failures.push({ source: source.key, reason });
-                    console.warn(`Source ${source.key} failed for ${id}: ${reason}`);
-                }
-            }
-        };
-        const workersPromise = Promise.all(
-            Array.from({ length: Math.min(QUALITY_SCAN_CONCURRENCY, orderedSources.length) }, worker)
-        );
-        const scanDeadlineMs = Math.max(5000, Number(process.env.QUALITY_SCAN_DEADLINE_MS) || 15000);
-        let deadlineTimer;
-        const deadlinePromise = new Promise(resolve => {
-            deadlineTimer = setTimeout(() => {
-                scanExpired = true;
-                resolve('deadline');
-            }, scanDeadlineMs);
-        });
-        // Clear the deadline timer if every provider finishes first. If we return
-        // early, this timer remains active to bound the background scan.
-        workersPromise.then(() => clearTimeout(deadlineTimer));
 
-        const fastOutcome = await Promise.race([
-            workersPromise.then(() => 'complete'),
-            new Promise(resolve => setTimeout(() => resolve('fast-window'), QUALITY_FAST_RESPONSE_MS)),
-        ]);
-        let scanOutcome = fastOutcome;
-
-        if (fastOutcome === 'fast-window' && results.some(Boolean)) {
-            // Do not set scanExpired here: in-flight workers and the worker pool
-            // keep testing providers after the response, recording their metrics.
-            console.log(`Returning an early quality candidate after ${QUALITY_FAST_RESPONSE_MS}ms for ${type} ${id}; provider scan continues in background.`);
-            scanOutcome = 'fast-candidate';
-        } else if (fastOutcome === 'fast-window') {
-            // No candidate yet: keep waiting for a result, up to the full deadline.
-            scanOutcome = await Promise.race([
-                workersPromise.then(() => 'complete'),
-                deadlinePromise,
-            ]);
-        }
-
-        if (scanOutcome === 'deadline') {
-            scanExpired = true;
-            console.warn(`Automatic source scan reached ${scanDeadlineMs}ms deadline for ${type} ${id}; selecting from results found so far.`);
-        }
-        const validResults = results.filter(Boolean);
-        if (validResults.length) {
-            // Quality-first selection: a verified higher resolution always
-            // outranks a lower one. Reliability and speed break quality ties.
-            validResults.sort((a, b) => {
-                if (b.rank !== a.rank) return b.rank - a.rank;
-                const ah = healthScore(a.source.key), bh = healthScore(b.source.key);
-                if (bh.playbackRate !== ah.playbackRate) return bh.playbackRate - ah.playbackRate;
-                if (bh.resolveRate !== ah.resolveRate) return bh.resolveRate - ah.resolveRate;
-                if (ah.avgResolveMs !== bh.avgResolveMs) return ah.avgResolveMs - bh.avgResolveMs;
-                return orderedSources.indexOf(a.source) - orderedSources.indexOf(b.source);
-            });
-            const best = validResults[0];
-            console.log(`Selected ${best.source.key} for ${type} ${id}: ${best.quality || 'quality unknown'} (${validResults.length} valid providers)`);
+            const best = candidates.sort((a, b) => b.rank - a.rank)[0];
+            best.streams = streams;
+            recordResolve(source.key, true, Date.now() - sourceStarted, best.quality);
+            console.log(`Resolved ${type} ${id} using ${source.key} (${best.quality || 'quality unknown'}); attempted ${index + 1}/${orderedSources.length}`);
             return res.json(responseFor(best, orderedSources));
+        } catch (error) {
+            const reason = error?.message || 'Unknown source error';
+            recordResolve(source.key, false, Date.now() - sourceStarted);
+            failures.push({ source: source.key, reason });
+            console.warn(`Source ${source.key} failed for ${id}: ${reason}; trying the next ${requestedSource ? 'fallback' : 'ranked'} source.`);
         }
     }
 
@@ -492,10 +414,12 @@ app.post('/provider-report', async (req, res) => {
 
 app.get('/diagnostics/providers', (_req, res) => {
     const sources = sdk ? sdk.getSources(true) : [];
-    const rows = sources.map(source => {
+    const ranked = rankSourcesByHealth(sources);
+    const rows = ranked.map((source, rankIndex) => {
         const h = healthFor(source.key);
         const total = h.playbackSuccesses + h.playbackFailures;
         return {
+            rank: rankIndex + 1,
             key: source.key, label: source.label,
             resolveSuccesses: h.resolveSuccesses, resolveFailures: h.resolveFailures,
             playbackSuccesses: h.playbackSuccesses, playbackFailures: h.playbackFailures,
@@ -512,15 +436,7 @@ app.get('/sources', (_req, res) => {
     res.json({ defaultSource: DEFAULT_SOURCE, sources: sdk.getSources(true).map(({ key, label, dedicated }) => ({ key, label, dedicated: Boolean(dedicated) })) });
 });
 
-// A temporary PostgreSQL outage must not prevent playback from starting.
-// Continue in process-local mode and expose persistence=false until redeployed/restarted.
-initHealthStore().catch(async err => {
-    console.error('Persistent provider history unavailable; starting in degraded mode:', err?.message || err);
-    if (db) {
-        try { await db.end(); } catch {}
-        db = null;
-    }
-}).then(initSDK).then(() => {
+initHealthStore().then(initSDK).then(() => {
     app.listen(PORT, () => {
         console.log(`Vyla Service running on port ${PORT}`);
     });
