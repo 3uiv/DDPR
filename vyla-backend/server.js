@@ -113,6 +113,9 @@ const SOURCE_TIMEOUT_MS = Math.max(3000, Number(process.env.SOURCE_TIMEOUT_MS) |
 // perform multiple sequential requests and cannot finish inside the old 7s cap.
 const sourceTimeoutMs = source => Math.max(SOURCE_TIMEOUT_MS, Number(source?.timeout) || SOURCE_TIMEOUT_MS);
 const QUALITY_SCAN_CONCURRENCY = Math.min(32, Math.max(4, Number(process.env.QUALITY_SCAN_CONCURRENCY) || 32));
+// Return a usable candidate quickly when one is available, while the remaining
+// provider workers continue collecting quality and reliability data.
+const QUALITY_FAST_RESPONSE_MS = Math.min(8000, Math.max(1000, Number(process.env.QUALITY_FAST_RESPONSE_MS) || 3500));
 
 function qualityRank(candidate, streams) {
     const raw = [candidate?.quality, candidate?.resolution, candidate?.height,
@@ -381,16 +384,35 @@ app.get('/resolve/:type/:id', async (req, res) => {
         );
         const scanDeadlineMs = Math.max(5000, Number(process.env.QUALITY_SCAN_DEADLINE_MS) || 15000);
         let deadlineTimer;
-        const scanOutcome = await Promise.race([
+        const deadlinePromise = new Promise(resolve => {
+            deadlineTimer = setTimeout(() => {
+                scanExpired = true;
+                resolve('deadline');
+            }, scanDeadlineMs);
+        });
+        // Clear the deadline timer if every provider finishes first. If we return
+        // early, this timer remains active to bound the background scan.
+        workersPromise.then(() => clearTimeout(deadlineTimer));
+
+        const fastOutcome = await Promise.race([
             workersPromise.then(() => 'complete'),
-            new Promise(resolve => {
-                deadlineTimer = setTimeout(() => {
-                    scanExpired = true;
-                    resolve('deadline');
-                }, scanDeadlineMs);
-            }),
+            new Promise(resolve => setTimeout(() => resolve('fast-window'), QUALITY_FAST_RESPONSE_MS)),
         ]);
-        clearTimeout(deadlineTimer);
+        let scanOutcome = fastOutcome;
+
+        if (fastOutcome === 'fast-window' && results.some(Boolean)) {
+            // Do not set scanExpired here: in-flight workers and the worker pool
+            // keep testing providers after the response, recording their metrics.
+            console.log(`Returning an early quality candidate after ${QUALITY_FAST_RESPONSE_MS}ms for ${type} ${id}; provider scan continues in background.`);
+            scanOutcome = 'fast-candidate';
+        } else if (fastOutcome === 'fast-window') {
+            // No candidate yet: keep waiting for a result, up to the full deadline.
+            scanOutcome = await Promise.race([
+                workersPromise.then(() => 'complete'),
+                deadlinePromise,
+            ]);
+        }
+
         if (scanOutcome === 'deadline') {
             scanExpired = true;
             console.warn(`Automatic source scan reached ${scanDeadlineMs}ms deadline for ${type} ${id}; selecting from results found so far.`);

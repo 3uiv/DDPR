@@ -2590,7 +2590,12 @@ function buildDDPR(body){
     s.innerHTML=`<h3><em>${CATICON[c.id]}</em>${c.name}<b>${c.links.length}</b></h3>`;
     if(c.id==="flix"){
       const panel=el("div","ddprflix-panel");
-      panel.innerHTML=`<div class="df-intro"><h4>Introducing DDPRflix</h4><p>Open the DDPRflix streaming app in this workspace. Your DDPR window stays right here.</p><button class="df-open" type="button">Click to Open</button></div>
+      panel.innerHTML=`<div class="df-intro"><h4>Introducing DDPRflix</h4>
+          <p>DDPRflix is a unified streaming platform designed to make discovering and watching films and television effortless for users of DDPR.</p>
+          <p><strong>How It Works:</strong></p>
+          <p>DDPRflix utilizes a performance-based source ranking system, which you can see below, to evaluate and prioritize streaming providers based on playback success, resolution, reliability, and responsiveness. This allows the platform to continually improve its selections, favoring the highest-quality sources while maintaining an efficient playback experience.</p>
+          <p>DDPRflix works best when its users grow alongside it. The more time people spend watching through the platform, the more playback data becomes available to help improve its provider rankings. Every viewing experience contributes to a better understanding of which sources perform best, allowing DDPRflix to become more reliable and consistent over time. The goal is to create a system that gradually improves through everyday use, requiring less manual intervention while continually working to provide users with the best available sources.</p>
+          <button class="df-open" type="button">Click to Open</button></div>
         <div class="df-tracker"><div class="df-tracker-head"><h4>High Quality Stream Tracker</h4><button class="df-refresh" type="button">Refresh</button></div><div class="df-meta" aria-live="polite">Loading provider performance…</div><div class="df-list"></div><p class="df-note">Sources are ranked by observed playback success. Rankings require at least 3 playback attempts. Metrics are process-local and reset when the backend restarts.</p></div>`;
       panel.querySelector(".df-open").addEventListener("click",()=>openApp("flix"));
       const meta=panel.querySelector(".df-meta"),list=panel.querySelector(".df-list"),refresh=panel.querySelector(".df-refresh");
